@@ -1,0 +1,213 @@
+import React, { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import {
+  sharedFacts,
+  season,
+  seasons,
+  source,
+  latest,
+  grandPrix,
+  type Snapshot,
+  type Race,
+} from "./data";
+export const raceName = (r: Race) =>
+  grandPrix[r.grandPrixId] || r.grandPrixId.replaceAll("-", " ");
+export function useFacts<T>(file: string | null) {
+  const [data, set] = useState<{
+    file: string;
+    revision: number;
+    snap: Snapshot<T>;
+  } | null>(null);
+  const [counter, retry] = useState(0);
+  useEffect(() => {
+    if (!file) return;
+    let live = true;
+    const ac = new AbortController();
+    sharedFacts<T>(file, { signal: ac.signal, force: counter > 0 })
+      .then((snap) => {
+        if (live) set({ file, revision: counter, snap });
+      })
+      .catch((e) => {
+        if (live)
+          set({
+            file,
+            revision: counter,
+            snap: {
+              status: "temporary_error",
+              quality: "partial",
+              payload: null,
+              source: "",
+              warning: String(e),
+            },
+          });
+      });
+    return () => {
+      live = false;
+      ac.abort();
+    };
+  }, [file, counter]);
+  return {
+    snap: data?.file === file && data.revision === counter ? data?.snap : null,
+    retry: () => retry((x) => x + 1),
+  };
+}
+export function useQuery() {
+  const [p, set] = useSearchParams();
+  function patch(obj: Record<string, string | null>) {
+    const n = new URLSearchParams(p);
+    Object.entries(obj).forEach(([k, v]) =>
+      v === null ? n.delete(k) : n.set(k, v),
+    );
+    set(n);
+  }
+  return { p, patch, year: season(p.get("season")) };
+}
+export const href = (y: number, r: number, phase = "overview", s = "RACE") =>
+  "/race-center/" +
+  y +
+  "/" +
+  r +
+  "?phase=" +
+  phase +
+  "&session=" +
+  encodeURIComponent(s);
+export function SeasonPick({
+  year,
+  set,
+}: {
+  year: number | null;
+  set: (s: string) => void;
+}) {
+  return (
+    <label>
+      赛季{" "}
+      <select
+        aria-label="赛季"
+        value={year ?? ""}
+        onChange={(e) => set(e.target.value)}
+      >
+        {year == null && <option value="">无此赛季</option>}
+        {seasons.map((y) => (
+          <option key={y} value={y}>
+            {y}
+            {y === latest ? " · 预定" : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+export function Source({ y }: { y: number }) {
+  const s = source(y);
+  return s ? (
+    <footer>
+      <a href={s.url} rel="noreferrer" target="_blank">
+        F1DB {s.tag}
+      </a>{" "}
+      · {s.published.slice(0, 10)} 发布 ·{" "}
+      {y === latest ? "预发布赛历，不是成绩" : "历史快照"} ·{" "}
+      <Link to="/data-sources">署名、时间与覆盖说明</Link>
+    </footer>
+  ) : null;
+}
+export function Load({
+  state,
+}: {
+  state: { snap: Snapshot<unknown> | null; retry: () => void };
+}) {
+  const retryAt = state.snap?.retryAt;
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    setClock(Date.now());
+    if (!retryAt) return;
+    const t = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [retryAt]);
+  const remaining = retryAt
+    ? Math.max(0, Math.ceil((retryAt - clock) / 1000))
+    : 0;
+  return (
+    <p role="status">
+      {state.snap ? state.snap.warning : "正在读取同源赛季资料…"}{" "}
+      {state.snap && (
+        <button disabled={remaining > 0} onClick={state.retry}>
+          重新读取
+        </button>
+      )}
+      {remaining > 0 && <span>（按来源要求等待 {remaining} 秒后可重试）</span>}
+    </p>
+  );
+}
+export function Table({
+  heads,
+  records,
+  caption,
+}: {
+  heads: string[];
+  records: React.ReactNode[][];
+  caption: string;
+}) {
+  return (
+    <div className="sp-scroll" tabIndex={0} aria-label={caption}>
+      <table>
+        <caption>{caption}</caption>
+        <thead>
+          <tr>
+            {heads.map((h) => (
+              <th scope="col" key={h}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {records.map((r, i) => (
+            <tr key={i}>
+              {r.map((c, j) => (
+                <td key={j}>{c ?? "—"}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+export function Hero({
+  eyebrow,
+  title,
+  children,
+}: {
+  eyebrow: string;
+  title: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <header className="sp-hero">
+      <div className="sp-kicker">{eyebrow}</div>
+      <h1>{title}</h1>
+      {children && <p>{children}</p>}
+    </header>
+  );
+}
+export function Frame({ children }: { children: React.ReactNode }) {
+  return (
+    <main className="sport">
+      <nav className="sp-sub" aria-label="观赛导航">
+        {[
+          ["观赛中心", "/race-center"],
+          ["赛历", "/schedule"],
+          ["积分", "/standings"],
+          ["资料", "/archive"],
+          ["分析", "/analysis"],
+          ["数据说明", "/data-sources"],
+        ].map(([t, p]) => (
+          <Link key={p} to={p}>
+            {t}
+          </Link>
+        ))}
+      </nav>
+      {children}
+    </main>
+  );
+}

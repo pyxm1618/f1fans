@@ -12,6 +12,10 @@ const routes = [
   { path: '/schedule', filename: 'schedule.html', seoKey: 'schedule' },
   { path: '/phoenix', filename: 'phoenix.html', seoKey: 'phoenix' },
   { path: '/shower-bet', filename: 'shower-bet.html', seoKey: 'showerBet' },
+  {path:'/race-center',filename:'race-center.html',seoKey:'race-center'},
+  {path:'/archive',filename:'archive.html',seoKey:'archive'},
+  {path:'/analysis',filename:'analysis.html',seoKey:'analysis'},
+  {path:'/data-sources',filename:'data-sources.html',seoKey:'data-sources'},
   { path: '/404', filename: '404.html', seoKey: 'notFound' },
 ];
 

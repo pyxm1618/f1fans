@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "*.ts",
+    "*.tsx",
+    "api",
+    "components",
+    "pages",
+    "sport",
+    "utils",
+    "lib",
+    "services",
+    "scripts"
+  ],
+  "exclude": ["supabase/functions", "node_modules", "dist", "tests"]
+}

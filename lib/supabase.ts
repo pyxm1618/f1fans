@@ -35,10 +35,12 @@ if (!mcpSupabaseUrl || !mcpSupabaseAnonKey) {
     console.warn('Supabase keys are missing! Authentication will not work.');
 }
 
-export const supabase = createClient(
-    mcpSupabaseUrl || '',
-    mcpSupabaseAnonKey || ''
-);
+// Public race pages and prerender do not need login configuration.
+export const supabase = mcpSupabaseUrl && mcpSupabaseAnonKey
+    ? createClient(mcpSupabaseUrl, mcpSupabaseAnonKey)
+    : new Proxy({} as ReturnType<typeof createClient>, {
+        get() { throw new Error('登录服务尚未配置'); }
+      });
 
 /**
  * Initiates WeChat Login Flow

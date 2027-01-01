@@ -39,4 +39,8 @@
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
+  <url><loc>https://f1fans.cn/race-center</loc></url>
+  <url><loc>https://f1fans.cn/archive</loc></url>
+  <url><loc>https://f1fans.cn/analysis</loc></url>
+  <url><loc>https://f1fans.cn/data-sources</loc></url>
 </urlset>

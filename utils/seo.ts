@@ -15,23 +15,23 @@ const DEFAULT_OG_IMAGE = `${BASE_URL}/og-image.jpg`;
 
 export const SEO_CONFIGS: Record<string, SEOConfig> = {
   home: {
-    title: '极速F1 - F1车迷社区 | 2025赛季积分榜、赛程、凤凰计划',
-    description: '极速F1是专业的F1赛车车迷社区，提供2025赛季最新积分榜、赛程表、车手排名、叶飞洗澡挑战。关注凤凰计划FH-1赛车，打造中国第12支F1车队。',
+    title: '极速F1 - F1车迷社区 | 分赛季积分榜、赛程、凤凰计划',
+    description: '极速F1是专业的F1赛车车迷社区，提供各赛季积分榜、赛程表、车手排名、叶飞洗澡挑战。关注凤凰计划FH-1赛车，打造中国第12支F1车队。',
     keywords: 'F1,一级方程式,F1车迷,F1积分榜,F1赛程,凤凰计划,FH-1,叶飞,极速F1,F1中国,赛车,车手排名,F1 2026新规,中国F1车队,奥迪F1,F1社区',
     ogImage: DEFAULT_OG_IMAGE,
     canonicalPath: '/',
   },
   standings: {
-    title: 'F1积分榜 - 2025赛季车手与车队排名 | 极速F1',
-    description: '实时更新2025赛季F1车手积分榜和车队积分榜。查看维斯塔潘、汉密尔顿、勒克莱尔等顶级车手的最新排名，关注红牛、法拉利、梅赛德斯车队竞争态势。',
-    keywords: 'F1积分榜,车手积分榜,车队积分榜,F1排名,维斯塔潘,汉密尔顿,勒克莱尔,2025赛季F1,红牛车队,法拉利车队,F1 2026车手,兰多·诺里斯,皮亚斯特里,迈凯伦,新秀车手',
+    title: 'F1积分榜 - 分赛季车手与车队排名 | 极速F1',
+    description: '按赛季查看赛季F1车手积分榜和车队积分榜。查看维斯塔潘、汉密尔顿、勒克莱尔等顶级车手的最新排名，关注红牛、法拉利、梅赛德斯车队竞争态势。',
+    keywords: 'F1积分榜,车手积分榜,车队积分榜,F1排名,维斯塔潘,汉密尔顿,勒克莱尔,分赛季F1,红牛车队,法拉利车队,F1 2026车手,兰多·诺里斯,皮亚斯特里,迈凯伦,新秀车手',
     ogImage: DEFAULT_OG_IMAGE,
     canonicalPath: '/standings',
   },
   schedule: {
-    title: 'F1赛程表 - 2025赛季完整赛历 | 极速F1',
-    description: '2025赛季F1完整赛程表，包含所有分站赛时间、地点、赛道信息。提供练习赛、排位赛、正赛时间表，不错过任何精彩比赛。中国站、摩纳哥站、意大利站等经典赛道。',
-    keywords: 'F1赛程,F1赛历,2025赛季F1,F1中国站,摩纳哥大奖赛,意大利大奖赛,F1比赛时间,F1赛道',
+    title: 'F1赛程表 - 分赛季完整赛历 | 极速F1',
+    description: '分赛季F1完整赛程表，包含所有分站赛时间、地点、赛道信息。提供练习赛、排位赛、正赛时间表，不错过任何精彩比赛。中国站、摩纳哥站、意大利站等经典赛道。',
+    keywords: 'F1赛程,F1赛历,分赛季F1,F1中国站,摩纳哥大奖赛,意大利大奖赛,F1比赛时间,F1赛道',
     ogImage: DEFAULT_OG_IMAGE,
     canonicalPath: '/schedule',
   },
@@ -49,6 +49,10 @@ export const SEO_CONFIGS: Record<string, SEOConfig> = {
     ogImage: DEFAULT_OG_IMAGE,
     canonicalPath: '/shower-bet',
   },
+  'race-center': {title:'观赛中心 | 极速F1',description:'按赛季、分站与实际来源查看观赛中心。非官方中文观赛资料。',keywords:'F1,观赛中心',canonicalPath:'/race-center'},
+  'archive': {title:'赛事资料 | 极速F1',description:'按赛季、分站与实际来源查看赛事资料。非官方中文观赛资料。',keywords:'F1,赛事资料',canonicalPath:'/archive'},
+  'analysis': {title:'分析工具 | 极速F1',description:'按赛季、分站与实际来源查看分析工具。非官方中文观赛资料。',keywords:'F1,分析工具',canonicalPath:'/analysis'},
+  'data-sources': {title:'来源与覆盖 | 极速F1',description:'按赛季、分站与实际来源查看来源与覆盖。非官方中文观赛资料。',keywords:'F1,来源与覆盖',canonicalPath:'/data-sources'},
   notFound: {
     title: '页面未找到 - 404 | 极速F1',
     description: '抱歉，您访问的页面不存在。返回极速F1首页，查看最新F1赛季积分榜、赛程、凤凰计划等精彩内容。',
