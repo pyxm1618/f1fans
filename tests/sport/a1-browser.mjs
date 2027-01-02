@@ -174,7 +174,9 @@ try {
   await p.getByRole("heading", { name: /发车格/ }).waitFor();
   assert.equal(await noGrid(), 0);
   await p
-    .getByText("同年、同站、同会话实际发车顺序", { exact: true })
+    .getByText("同年、同站、同会话初始发车格（非实际发车位置）", {
+      exact: true,
+    })
     .waitFor();
   pending = false;
   fail = 429;
@@ -221,7 +223,9 @@ try {
     fail = 0;
     await retry.click();
     await p
-      .getByText("同年、同站、同会话实际发车顺序", { exact: true })
+      .getByText("同年、同站、同会话初始发车格（非实际发车位置）", {
+        exact: true,
+      })
       .waitFor();
     out["status" + status] = message;
   }

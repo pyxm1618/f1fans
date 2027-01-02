@@ -9,8 +9,10 @@ import {
 } from "lucide-react";
 const icons = [Home, Flag, BookOpen, ChartNoAxesCombined, Flame, Bath];
 import { Link, useLocation } from "react-router-dom";
+import { sportNavigationHref } from "../sport/navigation";
 export default function NavBar() {
-  const path = useLocation().pathname;
+  const location = useLocation();
+  const path = location.pathname;
   return (
     <nav className="site-dock" aria-label="主导航">
       <Link className="site-sign" to="/">
@@ -29,7 +31,7 @@ export default function NavBar() {
           return (
             <Link
               key={p}
-              to={p}
+              to={sportNavigationHref(p, location)}
               aria-current={
                 (p === "/" ? path === "/" : path.startsWith(p))
                   ? "page"

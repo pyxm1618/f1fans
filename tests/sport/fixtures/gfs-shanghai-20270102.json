@@ -1,0 +1,127 @@
+{
+  "issuedUTC": "2027-01-01T18:00:00+00:00",
+  "validUTC": "2027-01-02T06:00:00+00:00",
+  "point": {
+    "lat": 31.338889,
+    "lon": 121.219722
+  },
+  "source": "https://registry.opendata.aws/noaa-gfs-bdp-pds/",
+  "indexUrl": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20270101/18/atmos/gfs.t18z.pgrb2.0p25.f012.idx",
+  "indexStatus": 200,
+  "indexSHA256": "1f7705976fc594222a63ef077dd65021382986f7a13ad30f9ce13d8e36453c01",
+  "fields": {
+    "temperature": {
+      "value": 6.6284118652344,
+      "unit": "[C]",
+      "idxLine": "581:412666518:d=2027010118:TMP:2 m above ground:12 hour fcst:",
+      "range": "bytes=412666518-413527355",
+      "contentRange": "bytes 412666518-413527355/535346184",
+      "httpStatus": 206,
+      "sha256": "c84742359c28b1afb2a3d6cfd1ce77c70a5f9f6fb175ac6971a46444d83b7477",
+      "grid": [
+        1440,
+        721
+      ],
+      "geoTransform": [
+        -180.125,
+        0.25,
+        0.0,
+        90.125,
+        0.0,
+        -0.25
+      ],
+      "sourceURL": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20270101/18/atmos/gfs.t18z.pgrb2.0p25.f012"
+    },
+    "humidity": {
+      "value": 18.3999996185303,
+      "unit": "[%]",
+      "idxLine": "584:415619180:d=2027010118:RH:2 m above ground:12 hour fcst:",
+      "range": "bytes=415619180-416398121",
+      "contentRange": "bytes 415619180-416398121/535346184",
+      "httpStatus": 206,
+      "sha256": "f4d43fc271559bc19fbd0cfe8069403eeb1ec32dcc140f70543232750cbc041e",
+      "grid": [
+        1440,
+        721
+      ],
+      "geoTransform": [
+        -180.125,
+        0.25,
+        0.0,
+        90.125,
+        0.0,
+        -0.25
+      ],
+      "sourceURL": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20270101/18/atmos/gfs.t18z.pgrb2.0p25.f012"
+    },
+    "windU": {
+      "value": 4.01196765899658,
+      "unit": "[m/s]",
+      "idxLine": "588:418292206:d=2027010118:UGRD:10 m above ground:12 hour fcst:",
+      "range": "bytes=418292206-419248342",
+      "contentRange": "bytes 418292206-419248342/535346184",
+      "httpStatus": 206,
+      "sha256": "e7102adeda2093a31fac0da405e04b9102dd8e420ba05967455cd082b21df0cf",
+      "grid": [
+        1440,
+        721
+      ],
+      "geoTransform": [
+        -180.125,
+        0.25,
+        0.0,
+        90.125,
+        0.0,
+        -0.25
+      ],
+      "sourceURL": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20270101/18/atmos/gfs.t18z.pgrb2.0p25.f012"
+    },
+    "windV": {
+      "value": -1.92973625659943,
+      "unit": "[m/s]",
+      "idxLine": "589:419248343:d=2027010118:VGRD:10 m above ground:12 hour fcst:",
+      "range": "bytes=419248343-420184500",
+      "contentRange": "bytes 419248343-420184500/535346184",
+      "httpStatus": 206,
+      "sha256": "7c5399b1fcec32768e608f0001fd5cea055dd86e38e4db9301d96c73fee53bad",
+      "grid": [
+        1440,
+        721
+      ],
+      "geoTransform": [
+        -180.125,
+        0.25,
+        0.0,
+        90.125,
+        0.0,
+        -0.25
+      ],
+      "sourceURL": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20270101/18/atmos/gfs.t18z.pgrb2.0p25.f012"
+    },
+    "precipitation": {
+      "value": 0.0,
+      "unit": "[kg/(m^2)]",
+      "idxLine": "596:423510772:d=2027010118:APCP:surface:6-12 hour acc fcst:",
+      "range": "bytes=423510772-423864136",
+      "contentRange": "bytes 423510772-423864136/535346184",
+      "httpStatus": 206,
+      "sha256": "85a49ccea26b4f44ceeacbd8ae5f7c53de1732ba015f93af5bf09deb9f8671b5",
+      "grid": [
+        1440,
+        721
+      ],
+      "geoTransform": [
+        -180.125,
+        0.25,
+        0.0,
+        90.125,
+        0.0,
+        -0.25
+      ],
+      "sourceURL": "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20270101/18/atmos/gfs.t18z.pgrb2.0p25.f012",
+      "accumulationStartUTC": "2027-01-02T00:00:00+00:00"
+    }
+  },
+  "windSpeedMps": 4.451939635357704,
+  "windFromDegrees": 295.6873203136457
+}

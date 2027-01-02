@@ -9,14 +9,22 @@ export function GridFinishPanel({
   season,
   book,
   choices,
+  requestedRound,
+  onRoundChange,
 }: {
   season: Season;
   book: SessionBook;
   choices: [Standing, Standing];
+  requestedRound: string | null;
+  onRoundChange: (round: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const last = season.races.filter((r) => r.classified).at(-1)?.round;
-  const [round, setRound] = useState(last ? String(last) : "all");
+  // URL is the round authority, including browser back/forward and object changes.
+  // An explicit missing round must not fall back to the latest race.
+  const round = requestedRound ?? (last ? String(last) : "all");
+  const race = season.races.find((r) => String(r.round) === round);
+  const invalidRound = round !== "all" && !race;
   const selected = choices.flatMap((choice, i) =>
     gridFinishRows(season, book, choice).map((r) => ({
       ...r,
@@ -34,6 +42,14 @@ export function GridFinishPanel({
         正赛同车手、同构造商及同车号的初始格与正式分类，按同一 F1DB
         历史版本查看；不是过线顺序或超车次数。
       </p>
+      <p>
+        对照范围：{season.year} ·{" "}
+        {round === "all"
+          ? "全部已收录分站"
+          : race
+            ? `R${race.round} · ${raceName(race)}`
+            : "无此分站"}
+      </p>
       <button aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {open ? "收起逐站发车对完赛" : "查看逐站发车对完赛"}
       </button>
@@ -44,8 +60,9 @@ export function GridFinishPanel({
             <select
               aria-label="对照分站"
               value={round}
-              onChange={(e) => setRound(e.target.value)}
+              onChange={(e) => onRoundChange(e.target.value)}
             >
+              {invalidRound && <option value={round}>无此分站</option>}
               <option value="all">全部已收录分站</option>
               {season.races.map((r) => (
                 <option key={r.round} value={String(r.round)}>

@@ -5,6 +5,7 @@ from pathlib import Path
 root=Path('public/sport/v1');manifest=json.loads((root/'manifest.json').read_text())
 actual=json.loads(subprocess.check_output(['node','--import','tsx','tests/sport/a2-corpus.mjs']))
 source_history=collections.defaultdict(set)
+source_observed=collections.defaultdict(set)
 kinds={'PQ':'preQualifying','FP1':'freePractice1','FP2':'freePractice2','FP3':'freePractice3','FP4':'freePractice4','Q1':'qualifying1','Q2':'qualifying2','QUALIFYING':'qualifying','SQ':'sprintQualifying','SPRINT':'sprintRace','WU':'warmingUp','RACE':'race'}
 j=lambda v:json.dumps(v,ensure_ascii=False,separators=(',',':'))
 h=lambda a:hashlib.sha256('\n'.join(sorted(a)).encode()).hexdigest()
@@ -44,6 +45,7 @@ for index,path in enumerate(sys.argv[1:3]):
     day=dt.datetime.fromisoformat(day+'T'+r['time']+'+00:00').astimezone(ZoneInfo('Asia/Shanghai')).date().isoformat()
     if day[5:7]!=r['date'][5:7]:cross.append([y,n,r['date'],day])
    assert render['day']==day,(y,n,render,day)
+   if any(r.get(prefix+'Results') for prefix in kinds.values()):source_observed['circuits:'+r['circuitId']].add(y)
    for session,prefix in kinds.items():
     rows=r.get(prefix+'Results')or[]
     got=book[str(n)]['results'].get(session,[])
@@ -54,6 +56,7 @@ for index,path in enumerate(sys.argv[1:3]):
      if session=='RACE':counts['raceClassificationRows']+=1
      d,c=x['driverId'],x['constructorId']
      source_history['drivers:'+d].add(y);source_history['constructors:'+c].add(y)
+     source_observed['drivers:'+d].add(y);source_observed['constructors:'+c].add(y)
      nomination((n,d,c))
      events.append(j([n,d,c,session,x.get('positionText') if isinstance(x.get('positionText'),str) else '状态未收录',x.get('sharedCar') is True,bool((x.get('laps')or 0)>0 or x.get('time'))]))
    for kind,name in [('ts','constructorStandings'),('ds','driverStandings')]:
@@ -81,4 +84,5 @@ for index,path in enumerate(sys.argv[1:3]):
 assert len(actual)==counts['seasons']
 arc=json.loads((root/'archive.json').read_text())
 assert {k:set(v)for k,v in arc['seasons'].items()}==dict(source_history)
-print(json.dumps({'checks':counts,'sharedWinners':shared,'beijingCrossMonthRaces':cross,'archiveIdentities':len(source_history)},ensure_ascii=False,indent=2))
+assert {k:set(v)for k,v in arc['observedSeasons'].items()}==dict(source_observed)
+print(json.dumps({'checks':counts,'sharedWinners':shared,'beijingCrossMonthRaces':cross,'archiveIdentities':len(source_history),'observedArchiveIdentities':len(source_observed),'observedArchiveSeasons':sum(map(len,source_observed.values()))},ensure_ascii=False,indent=2))

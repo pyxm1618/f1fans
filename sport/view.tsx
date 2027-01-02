@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams, useLocation } from "react-router-dom";
 import {
   sharedFacts,
   season,
@@ -10,6 +10,7 @@ import {
   type Snapshot,
   type Race,
 } from "./data";
+import { sportNavigationHref } from "./navigation";
 export const raceName = (r: Race) =>
   grandPrix[r.grandPrixId] || r.grandPrixId.replaceAll("-", " ");
 export function useFacts<T>(file: string | null) {
@@ -51,16 +52,19 @@ export function useFacts<T>(file: string | null) {
     retry: () => retry((x) => x + 1),
   };
 }
-export function useQuery() {
+export function useQuery(defaultYear = latest) {
   const [p, set] = useSearchParams();
-  function patch(obj: Record<string, string | null>) {
+  function patch(
+    obj: Record<string, string | null>,
+    options?: { replace?: boolean },
+  ) {
     const n = new URLSearchParams(p);
     Object.entries(obj).forEach(([k, v]) =>
       v === null ? n.delete(k) : n.set(k, v),
     );
-    set(n);
+    set(n, options);
   }
-  return { p, patch, year: season(p.get("season")) };
+  return { p, patch, year: season(p.get("season"), defaultYear) };
 }
 export const href = (y: number, r: number, phase = "overview", s = "RACE") =>
   "/race-center/" +
@@ -106,7 +110,7 @@ export function Source({ y }: { y: number }) {
       </a>{" "}
       · {s.published.slice(0, 10)} 发布 ·{" "}
       {y === latest ? "预发布赛历，不是成绩" : "历史快照"} ·{" "}
-      <Link to="/data-sources">署名、时间与覆盖说明</Link>
+      <Link to={"/data-sources?season=" + y}>署名、时间与覆盖说明</Link>
     </footer>
   ) : null;
 }
@@ -191,6 +195,7 @@ export function Hero({
   );
 }
 export function Frame({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
   return (
     <main className="sport">
       <nav className="sp-sub" aria-label="观赛导航">
@@ -202,7 +207,7 @@ export function Frame({ children }: { children: React.ReactNode }) {
           ["分析", "/analysis"],
           ["数据说明", "/data-sources"],
         ].map(([t, p]) => (
-          <Link key={p} to={p}>
+          <Link key={p} to={sportNavigationHref(p, location)}>
             {t}
           </Link>
         ))}

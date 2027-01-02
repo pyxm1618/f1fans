@@ -5,6 +5,7 @@ import {
   winnerLabel,
   season,
   latest,
+  lastHistoricalSeason,
   display,
   rows,
   sessionNames,
@@ -16,8 +17,25 @@ import {
 } from "./data";
 import { bjDate, plannedNext, countdown, sessionTimestamp } from "./calendar";
 import { publishedFeed } from "./feed";
+import { officialTimingArchives } from "./selectedRaceFacts";
 import { Instrument } from "./Instrument";
-import { features, documents, cnDecision } from "./features";
+import { ForecastContext } from "./ForecastContext";
+import {
+  sessionTimingFields,
+  fastestRecords,
+  hasHistoricalReplay,
+  raceSession as isRaceSession,
+} from "./sessionFacts";
+import { displayStartPosition } from "./gridFinish";
+import { ModelledWeather } from "./ModelledWeather";
+import { CircuitSketch, NearbyWeather } from "./HistoricalEnvironment";
+import {
+  RaceDigest,
+  HistoricalReplay,
+  FastestLaps,
+  RaceReviewTables,
+} from "./HistoricalStory";
+import { documents, cnDecision } from "./features";
 import {
   useQuery,
   useFacts,
@@ -48,7 +66,7 @@ export function Calendar({ r, y, kind }: { r: Race; y: number; kind: string }) {
   ) : null;
 }
 export function Center({ schedule = false }: { schedule?: boolean }) {
-  const { p, patch, year } = useQuery();
+  const { p, patch, year } = useQuery(schedule ? latest : lastHistoricalSeason);
   const state = useFacts<Season>(year ? year + ".json" : null);
   const sea = state.snap?.payload;
   const [now, setNow] = useState(() => Date.now());
@@ -65,15 +83,26 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
     };
   }, []);
   const races = sea?.races ?? [];
+  const leaders = rows(sea?.ds, "ds")
+    .filter((x) => ["1", "2", "3"].includes(String(x.positionText)))
+    .sort((a, b) => Number(a.positionText) - Number(b.positionText));
   const upcoming = plannedNext(races, now);
   const next = upcoming?.race;
   const last = races.filter((r) => r.classified).at(-1);
   const recentData = useFacts<Season>(
-    year === latest && !schedule ? latest - 1 + ".json" : null,
+    year === latest && !schedule ? lastHistoricalSeason + ".json" : null,
   );
+  const futureData = useFacts<Season>(
+    !schedule && year !== latest ? latest + ".json" : null,
+  );
+  const futureNext = plannedNext(futureData.snap?.payload?.races || [], now);
   const recent = recentData.snap?.payload?.races
     .filter((r) => r.classified)
     .at(-1);
+  const currentResultRace = !schedule && last ? last : null;
+  const resultBook = useFacts<SessionBook>(
+    currentResultRace && year ? year + "-sessions.json" : null,
+  );
   const todayUtc = new Date(now).toISOString();
   const today = bjDate(todayUtc.slice(0, 10), todayUtc.slice(11, 16))!;
   const dateOnly = races
@@ -169,7 +198,7 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
                 {next
                   ? "NEXT / 下一站"
                   : last
-                    ? "REVIEW / 最近正式分类"
+                    ? "REVIEW / " + year + " 最近正式分类"
                     : "赛历 · 无确认结果"}
               </div>
               {next || last ? (
@@ -182,18 +211,60 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
                         (last?.winners.length === 1 ? " 获胜" : "")}
                   </p>
                   <Link
+                    className="sp-primary-link"
                     to={href(
                       year,
                       (next || last)!.round,
                       next ? "overview" : "recap",
                     )}
                   >
-                    进入分站 →
+                    {next ? "查看比赛周末" : "进入赛后复盘"} →
                   </Link>
+                  {!next && last && resultBook.snap?.payload && (
+                    <RaceDigest
+                      detail={
+                        resultBook.snap.payload.detail[String(last.round)]
+                      }
+                      session="RACE"
+                    />
+                  )}
+                  {!next &&
+                    last &&
+                    (!resultBook.snap?.payload ||
+                      resultBook.snap.quality === "stale") && (
+                      <Load state={resultBook} />
+                    )}
                 </>
               ) : (
                 <p>此快照尚无可确认赛果或后续会话。</p>
               )}
+              <div
+                className="sp-season-leaders"
+                role="region"
+                aria-label={year + " 赛季积分前三"}
+              >
+                <div className="sp-season-leaders-heading">
+                  <h3>{year} 赛季积分前三 · 车手</h3>
+                  <Link to={"/standings?season=" + year + "&group=drivers"}>
+                    完整积分榜 →
+                  </Link>
+                </div>
+                {leaders.length ? (
+                  <ul>
+                    {leaders.map((x, i) => (
+                      <li key={i}>
+                        <span className="sp-no">{x.positionText}</span>
+                        <span>{display(x.driverId)}</span>
+                        <strong>{x.points ?? "—"} 分</strong>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>此赛季暂无已发布的积分前三，不回填其他赛季成绩。</p>
+                )}
+                <small>当季正式积分榜，非本场领奖台。</small>
+                {state.snap?.quality === "stale" && <Load state={state} />}
+              </div>
               {upcoming && (
                 <p>
                   下一节：{sessionNames[upcoming.session[0]]} ·{" "}
@@ -219,17 +290,55 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
                   </Link>
                 </p>
               )}
-              {!upcoming && (
+              {!upcoming && !last && (
                 <p>没有已知未来开赛时刻；过计划时刻不代表比赛开始或完成。</p>
               )}
               {recent && (
                 <p>
                   上一赛季最近正式分类：
-                  <Link to={href(latest - 1, recent.round, "recap")}>
-                    {latest - 1} {raceName(recent)} · {winnerLabel(recent)}
+                  <Link to={href(lastHistoricalSeason, recent.round, "recap")}>
+                    {lastHistoricalSeason} {raceName(recent)} ·{" "}
+                    {winnerLabel(recent)}
                   </Link>
                 </p>
               )}
+            </section>
+          )}
+          {!schedule && year !== latest && (
+            <section className="sp-next-card" aria-label="下一赛季赛历">
+              <div className="sp-kicker">NEXT / {latest} 下一站 · 预定</div>
+              {futureNext ? (
+                <>
+                  <h2>{raceName(futureNext.race)}</h2>
+                  <p>
+                    {sessionNames[futureNext.session[0]]} ·{" "}
+                    {bj(futureNext.session[1], futureNext.session[2])}
+                    （北京时间）
+                  </p>
+                  <p>距计划开始：{countdown(futureNext.at, now)}</p>
+                  <Link
+                    to={href(
+                      latest,
+                      futureNext.race.round,
+                      "overview",
+                      futureNext.session[0],
+                    )}
+                  >
+                    查看下一站 →
+                  </Link>
+                  <span>
+                    　<Link to={"/schedule?season=" + latest}>完整赛历</Link>
+                  </span>
+                </>
+              ) : !futureData.snap?.payload ? (
+                <Load state={futureData} />
+              ) : (
+                <p>
+                  暂无已知未来开赛时刻。
+                  <Link to={"/schedule?season=" + latest}>查看预定赛历</Link>
+                </p>
+              )}
+              <small>下一赛季赛历独立于 {year} 正式成绩，不表示已开赛。</small>
             </section>
           )}
           <h2>
@@ -306,6 +415,8 @@ export function Classification({
   const { p, patch } = useQuery();
   const stage = p.get("stage") || "final";
   const china = y === 2025 && r.grandPrixId === "china" && session === "RACE";
+  const raceSession = ["RACE", "SPRINT"].includes(session);
+  const timingFields = sessionTimingFields(detail, session).fields;
   return (
     <section id="obs04">
       <h2>{sessionNames[session]}分类</h2>
@@ -358,7 +469,16 @@ export function Classification({
           </label>
           <Table
             caption="来源分类，不用计时顺序推算积分"
-            heads={["名次", "车手", "车队", "时间 / 差距", "圈数", "积分"]}
+            heads={[
+              "名次",
+              "车手",
+              "车队",
+              ...(raceSession
+                ? ["正式总时间", "距冠军", "距前车", "罚时"]
+                : timingFields.map((f) => f.label)),
+              "圈数",
+              ...(raceSession ? ["积分"] : []),
+            ]}
             records={list
               .filter((x) => car === "all" || x.driverId === car)
               .map((x) => [
@@ -367,41 +487,16 @@ export function Classification({
                   {display(x.driverId)}
                 </Link>,
                 display(x.constructorId),
-                x.q3 ?? x.q2 ?? x.q1 ?? x.time ?? x.gap,
+                ...(raceSession
+                  ? [x.time, x.gap, x.interval, x.timePenalty]
+                  : timingFields.map((f) => x[f.key])),
                 x.laps,
-                x.points,
+                ...(raceSession ? [x.points] : []),
               ])}
           />
         </>
       )}
     </section>
-  );
-}
-export function FeatureNote({ id }: { id: string }) {
-  const f = features.find((v) => v[0] === id)!;
-  return (
-    <details id={"obs" + id} className="sp-note">
-      <summary>
-        {f[1]} <small>{f[4]}</small>
-      </summary>
-      <p>{f[2]}。</p>
-      <p>
-        {id === "15" ? (
-          <a
-            href="https://www.formula1.com/en/toolbar/broadcast-information"
-            rel="noreferrer"
-          >
-            正规转播平台与覆盖地区 ↗
-          </a>
-        ) : id === "10" ? (
-          "尚未启用已核权的预报服务；超出供应商预报窗口时不填值。"
-        ) : id === "19" ? (
-          "未获得这场逐时数据的发布许可，不显示回放控制或假想轨迹。"
-        ) : (
-          "此数据尚无本站发布许可；不会展示模拟值或冒充实时信息。"
-        )}
-      </p>
-    </details>
   );
 }
 export function Weekend() {
@@ -420,7 +515,7 @@ export function Weekend() {
     return (
       <Frame>
         <Hero eyebrow="404" title="未收录此分站" />
-        <Link to="/schedule">返回赛历</Link>
+        <Link to={y ? "/schedule?season=" + y : "/schedule"}>返回赛历</Link>
       </Frame>
     );
   if (!r)
@@ -432,15 +527,14 @@ export function Weekend() {
   const feed = publishedFeed([y, n, session].join("/"));
   const validSession = r.sessions.some((s) => s[0] === session);
   const china = y === 2025 && r.grandPrixId === "china";
-  const selected = r.sessions.find((s) => s[0] === session);
+
   const g =
     session === "RACE"
       ? details?.grid
       : session === "SPRINT"
         ? details?.sprintGrid
         : null;
-  const fast = session === "RACE" ? rows(details?.fast, "fast") : [],
-    pit = session === "RACE" ? rows(details?.pit, "pit") : [];
+  const pit = session === "RACE" ? rows(details?.pit, "pit") : [];
   return (
     <Frame>
       <Hero
@@ -506,6 +600,7 @@ export function Weekend() {
               </section>
               <section>
                 <h2>赛道笔记</h2>
+                <CircuitSketch race={r} />
                 <p>
                   该年布局 {r.circuitLayoutId ?? "未收录"}　·　单圈{" "}
                   {r.courseLength ?? "—"} km　·　{r.turns ?? "—"} 个弯　·　正赛{" "}
@@ -526,10 +621,15 @@ export function Weekend() {
                     {d.snap?.quality === "stale" && <Load state={d} />}
                     {g?.length ? (
                       <Table
-                        caption="同年、同站、同会话实际发车顺序"
-                        heads={["发车位", "车手", "车号"]}
+                        caption="同年、同站、同会话初始发车格（非实际发车位置）"
+                        heads={["初始格", "车手", "车号"]}
                         records={rows(g, "grid").map((x) => [
-                          x.positionText,
+                          displayStartPosition(
+                            typeof x.positionText === "string"
+                              ? x.positionText
+                              : null,
+                            false,
+                          ),
                           display(x.driverId),
                           x.driverNumber,
                         ])}
@@ -540,48 +640,46 @@ export function Weekend() {
                   </>
                 )}
               </section>
-              <FeatureNote id="10" />
+              <ForecastContext y={y} race={r} session={session} />
             </>
           )}
           {phase === "timing" && (
             <>
-              <section>
-                <h2>计时台</h2>
-                <p>
-                  未接入已授权实时流。{selected && bj(selected[1], selected[2])}{" "}
-                  是赛历时刻，不是计时更新。
-                </p>
-              </section>
-              {["06", "07", "08", "09", "13", "15"].map((id) => (
-                <FeatureNote id={id} key={id} />
-              ))}
-              <section id="obs05">
-                <h2>最快圈</h2>
-                {session !== "RACE" ? (
-                  <p>此会话未接入正式最快圈切片；不拿正赛数据代替。</p>
-                ) : !detailLoaded ? (
+              {detailLoaded && details && (
+                <>
+                  <RaceDigest detail={details} session={session} />
+                  <FastestLaps
+                    detail={details}
+                    session={session}
+                    courseLength={r.courseLength}
+                  />
+                  <HistoricalReplay
+                    key={y + "/" + n + "/" + session}
+                    detail={details}
+                    session={session}
+                    y={y}
+                    round={r.round}
+                    race={r}
+                  />
+                </>
+              )}
+              {!detailLoaded && (
+                <section id="obs05">
+                  <h2>
+                    {isRaceSession(session) ? "最快圈" : "本节已公布计时"}
+                  </h2>
                   <Load state={d} />
-                ) : (
-                  <>
-                    {d.snap?.quality === "stale" && <Load state={d} />}
-                    {fast.length ? (
-                      <Table
-                        heads={["序", "车手", "圈号", "圈时"]}
-                        caption="正式最快圈；不是逐圈遥测"
-                        records={fast.map((x) => [
-                          x.positionText,
-                          display(x.driverId),
-                          x.lap,
-                          x.time,
-                        ])}
-                      />
-                    ) : (
-                      <p>此会话未收录正式最快圈。</p>
-                    )}
-                  </>
-                )}
-                <p>逐圈分段未获发布许可。</p>
-              </section>
+                </section>
+              )}
+              {d.snap?.quality === "stale" && <Load state={d} />}
+              <NearbyWeather y={y} race={r} session={session} />
+              <ModelledWeather y={y} race={r} session={session} />
+              <p className="sp-source-short">
+                以上为已公布的赛后事实，不是实时计时。
+                <Link to={"/data-sources?season=" + y}>
+                  计时、车位、遥测等数据覆盖 →
+                </Link>
+              </p>
             </>
           )}
           {phase === "recap" && (
@@ -594,6 +692,34 @@ export function Weekend() {
               ) : (
                 <>
                   {d.snap?.quality === "stale" && <Load state={d} />}
+                  {details && <RaceDigest detail={details} session={session} />}
+                  {((details &&
+                    rows(details.results[session], "sessions").length > 0) ||
+                    fastestRecords(details, session).length > 0 ||
+                    pit.length > 0 ||
+                    hasHistoricalReplay(details, session)) && (
+                    <div className="sp-anchor-row">
+                      {!!details &&
+                        rows(details.results[session], "sessions").length >
+                          0 && <a href="#obs04">正式分类</a>}
+                      {isRaceSession(session) &&
+                        fastestRecords(details, session).length > 0 && (
+                          <a href="#obs05">最快圈</a>
+                        )}
+                      {!isRaceSession(session) &&
+                        !!details &&
+                        rows(details.results[session], "sessions").length >
+                          0 && (
+                          <Link to={href(y, r.round, "timing", session)}>
+                            查看本节计时
+                          </Link>
+                        )}
+                      {pit.length > 0 && <a href="#obs12">进站</a>}
+                      {hasHistoricalReplay(details, session) && (
+                        <a href="#lap-replay">按圈复盘</a>
+                      )}
+                    </div>
+                  )}
                   <Classification
                     key={y + "/" + n + "/" + session}
                     detail={details}
@@ -601,53 +727,136 @@ export function Weekend() {
                     y={y}
                     r={r}
                   />
-                  <section id="obs12">
-                    <h2>进站记录</h2>
-                    {pit.length ? (
-                      <Table
-                        caption="维修区车道通过时长，不是车辆静止换胎时长"
-                        heads={[
-                          "车手",
-                          "第几停",
-                          "圈号",
-                          "车道耗时",
-                          "静止耗时",
-                        ]}
-                        records={pit.map((x) => [
-                          display(x.driverId),
-                          x.stop,
-                          x.lap,
-                          typeof x.timeMillis === "number"
-                            ? (x.timeMillis / 1000).toFixed(3) + " s"
-                            : "—",
-                          "未收录",
-                        ])}
+                  {details && (
+                    <>
+                      <RaceReviewTables
+                        detail={details}
+                        session={session}
+                        y={y}
+                        round={r.round}
                       />
-                    ) : (
-                      <p>此会话没有可发布的进站记录。</p>
-                    )}
-                  </section>
+                      {isRaceSession(session) && (
+                        <FastestLaps
+                          detail={details}
+                          session={session}
+                          courseLength={r.courseLength}
+                        />
+                      )}
+                      <HistoricalReplay
+                        key={y + "/" + n + "/" + session}
+                        detail={details}
+                        session={session}
+                        y={y}
+                        round={r.round}
+                        race={r}
+                      />
+                    </>
+                  )}
+                  {session === "RACE" && (
+                    <section id="obs12">
+                      <h2>进站记录</h2>
+                      {pit.length ? (
+                        <Table
+                          caption="维修区车道通过时长，不是车辆静止换胎时长"
+                          heads={[
+                            "车手",
+                            "第几停",
+                            "圈号",
+                            "车道耗时",
+                            "静止耗时",
+                          ]}
+                          records={pit.map((x) => [
+                            display(x.driverId),
+                            x.stop,
+                            x.lap,
+                            typeof x.timeMillis === "number"
+                              ? (x.timeMillis / 1000).toFixed(3) + " s"
+                              : "—",
+                            "未收录",
+                          ])}
+                        />
+                      ) : (
+                        <p>此会话没有可发布的进站记录。</p>
+                      )}
+                    </section>
+                  )}
                 </>
               )}
-              {["11", "14", "19", "15"].map((id) => (
-                <FeatureNote id={id} key={id} />
-              ))}
-              <Link
-                to={
-                  "/analysis?tool=pace&season=" +
-                  y +
-                  "&round=" +
-                  r.round +
-                  "&session=" +
-                  encodeURIComponent(session)
-                }
-              >
-                查看圈速分析 →
-              </Link>
+              <NearbyWeather y={y} race={r} session={session} />
+              <ModelledWeather y={y} race={r} session={session} />
+              <p className="sp-source-short">
+                <Link to={"/data-sources?season=" + y}>
+                  轮胎、位置交换、完整遥测回放与无线电：查看数据覆盖 →
+                </Link>
+              </p>
+              {((!!details &&
+                (rows(details.results[session], "sessions").length > 0 ||
+                  fastestRecords(details, session).length > 0)) ||
+                !!feed) && (
+                <Link
+                  to={
+                    "/analysis?tool=pace&season=" +
+                    y +
+                    "&round=" +
+                    r.round +
+                    "&session=" +
+                    encodeURIComponent(session)
+                  }
+                >
+                  查看圈速分析 →
+                </Link>
+              )}
             </>
           )}
+          {["timing", "recap"].includes(phase) &&
+            officialTimingArchives[y + "/" + n] && (
+              <p className="sp-source-short">
+                <a
+                  href={officialTimingArchives[y + "/" + n]}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  FIA 该站官方完整计时档案 ↗
+                </a>{" "}
+                ·
+                外部原表（圈时、逐圈排名、分段、维修区、天气等），不作为本站全量数据。
+              </p>
+            )}
           {phase === "technical" && (
             <>
+              <section>
+                <h2>赛季报名技术资料</h2>
+                {data.snap?.payload?.technical?.length ? (
+                  <Table
+                    caption={
+                      y + "赛季车队报名型号；非同站实际升级、部件累计用量或配额"
+                    }
+                    heads={["构造商", "车架型号", "动力单元型号", "轮胎供应商"]}
+                    records={data.snap.payload.technical.map((t) => [
+                      <Link
+                        to={
+                          "/archive/teams/" + t.constructorId + "?season=" + y
+                        }
+                      >
+                        {display(t.constructorId)}
+                      </Link>,
+                      ...[t.chassis, t.engines, t.tyres].map((xs) =>
+                        xs.length
+                          ? xs
+                              .map(
+                                (x) =>
+                                  display(x.id) +
+                                  (x.rounds?.length
+                                    ? "（轮次 R" + x.rounds.join(",") + "）"
+                                    : "（未标轮次）"),
+                              )
+                              .join(" / ")
+                          : null,
+                      ),
+                    ])}
+                  />
+                ) : null}
+              </section>
               <section id="obs16">
                 <h2>技术文件</h2>
                 <p>

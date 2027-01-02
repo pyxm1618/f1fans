@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   latest,
+  lastHistoricalSeason,
   rows,
   display,
   sessionNames,
@@ -12,6 +13,7 @@ import {
 import { paceSamples, publishedFeed } from "./feed";
 import { standingChoices, comparisonRows } from "./standingIdentity";
 import { PaceNotebook } from "./PaceNotebook";
+import { FastestLaps } from "./HistoricalStory";
 import { GridFinishPanel } from "./GridFinishPanel";
 import { project, strategic, stats, verdict } from "./analysis";
 import {
@@ -58,12 +60,14 @@ function Num({
 }
 const n = (x: string) => (x.trim() === "" ? NaN : Number(x));
 export function Lab() {
-  const { p, patch, year } = useQuery();
+  const { p, patch, year } = useQuery(lastHistoricalSeason);
   const tool = p.get("tool") || "compare";
   const season = year;
   const data = useFacts<Season>(season ? season + ".json" : null),
     book = useFacts<SessionBook>(
-      season && tool === "compare" ? season + "-sessions.json" : null,
+      season && ["compare", "pace"].includes(tool)
+        ? season + "-sessions.json"
+        : null,
     );
   const [laps, setLaps] = useState("56"),
     [stop, setStop] = useState("19"),
@@ -78,7 +82,13 @@ export function Lab() {
     [event, se] = useState("RACE"),
     [distance, sd] = useState("full");
   const rounds = data.snap?.payload?.races || [];
-  const round = p.get("round") ?? String(rounds[0]?.round || "");
+  const round =
+    p.get("round") ??
+    String(
+      rounds.filter((x) => x.classified).at(-1)?.round ||
+        rounds[0]?.round ||
+        "",
+    );
   const selectedRace = rounds.find((r) => String(r.round) === round);
   const selectedSession = p.get("session") ?? "RACE";
   const sessionValid =
@@ -154,8 +164,10 @@ export function Lab() {
           ) : !ids.length ? (
             <p>
               此赛季暂无已发布成绩。发车对完赛尚未公布。
-              <Link to="/analysis?tool=compare&season=2026">
-                查看 2026 比较
+              <Link
+                to={"/analysis?tool=compare&season=" + lastHistoricalSeason}
+              >
+                查看 {lastHistoricalSeason} 比较
               </Link>
             </p>
           ) : (
@@ -237,6 +249,8 @@ export function Lab() {
                     key={[season, kind, a, b].join("/")}
                     season={data.snap.payload}
                     book={book.snap.payload}
+                    requestedRound={p.get("round")}
+                    onRoundChange={(v) => patch({ round: v })}
                     choices={[
                       choices.find((x) => x.id === a)!,
                       choices.find((x) => x.id === b)!,
@@ -259,11 +273,8 @@ export function Lab() {
         </section>
       ) : tool === "pace" ? (
         <section id="obs20">
-          <h2>干净圈速与胎衰</h2>
-          <p>
-            只比较同会话、同胎种和胎龄区间；剔除进出站、删除圈、受旗语影响和交通不明圈。至少
-            3 个可比圈才给中位数。没有同布局距离数据时不比较弯角。
-          </p>
+          <h2>历史圈速分析</h2>
+
           {!data.snap?.payload ? (
             <Load state={data} />
           ) : (
@@ -315,11 +326,30 @@ export function Lab() {
                   >
                     返回同场复盘 →
                   </Link>
-                  <PaceNotebook
-                    key={paceKey}
-                    {...paceModel}
-                    session={paceKey}
-                  />
+                  {book.snap?.payload?.detail[round] ? (
+                    <FastestLaps
+                      detail={book.snap.payload.detail[round]}
+                      session={selectedSession}
+                      courseLength={selectedRace.courseLength}
+                    />
+                  ) : (
+                    <Load state={book} />
+                  )}
+                  {paceModel.laps.length ? (
+                    <PaceNotebook
+                      key={paceKey}
+                      {...paceModel}
+                      session={paceKey}
+                    />
+                  ) : (
+                    <p>
+                      干净圈速与胎衰：可比样本
+                      0。无获权的逐圈胎龄、交通、旗语数据，不能把最快圈或平均速度当干净圈中位数。
+                      <Link to={"/data-sources?season=" + season + "#obs20"}>
+                        来源与覆盖 →
+                      </Link>
+                    </p>
+                  )}
                 </>
               ) : (
                 <p role="status">

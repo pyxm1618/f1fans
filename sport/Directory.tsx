@@ -1,9 +1,12 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
+import { startPositionEvidence, displayStartPosition } from "./gridFinish";
 import {
   display,
+  seasons,
   winnerLabel,
   latest,
+  lastHistoricalSeason,
   rows,
   bj,
   releases,
@@ -11,6 +14,7 @@ import {
   type Profiles,
   type SessionBook,
 } from "./data";
+import { profileHref, profileSeason } from "./navigation";
 import { standingChoices, trendMatch } from "./standingIdentity";
 import { relations, relationLabel } from "./relations";
 import { bjDate } from "./calendar";
@@ -28,7 +32,7 @@ import {
   Load,
 } from "./view";
 export function Standings() {
-  const { year, p, patch } = useQuery();
+  const { year, p, patch } = useQuery(lastHistoricalSeason);
   const kind = p.get("group") === "teams" ? "ts" : "ds";
   const data = useFacts<Season>(year ? year + ".json" : null),
     book = useFacts<SessionBook>(year ? year + "-sessions.json" : null);
@@ -155,12 +159,26 @@ const ids = {
 };
 export function Archive() {
   const params = useParams(),
-    { p, patch, year } = useQuery();
+    { p, patch, year } = useQuery(lastHistoricalSeason);
   const profiles = useFacts<Profiles>("archive.json");
   const group = params.group || p.get("group") || "drivers";
   const id = params.id;
   const key = group === "teams" ? "constructors" : group;
-  const y = group === "seasons" && id ? Number(id) : year;
+  const a = profiles.snap?.payload;
+  const requested = p.get("season");
+  const y = id ? (a ? profileSeason(a, group, id, requested) : null) : year;
+  // Materialize the selected auto year on a direct entity URL, replacing only
+  // this history entry. Every in-app navigation surface then shares the scope.
+  useEffect(() => {
+    if (
+      id &&
+      group !== "seasons" &&
+      a?.profiles[key]?.[id] &&
+      requested === null &&
+      y !== null
+    )
+      patch({ season: String(y) }, { replace: true });
+  }, [id, group, key, a, requested, y]);
   const sea = useFacts<Season>(
     y && /^\d{4}$/.test(String(y)) ? y + ".json" : null,
   );
@@ -170,8 +188,7 @@ export function Archive() {
       ? y + "-sessions.json"
       : null,
   );
-  const a = profiles.snap?.payload,
-    s = sea.snap?.payload;
+  const s = sea.snap?.payload;
   const related =
     s && book.snap?.payload
       ? relations(s, book.snap.payload).filter((x) =>
@@ -190,6 +207,26 @@ export function Archive() {
         ]
       : [];
 
+  const teammateCounts = new Map<string, number>();
+  if (group === "drivers" && id && book.snap?.payload) {
+    for (const d of Object.values(book.snap.payload.detail)) {
+      const all = rows(d.results.RACE, "sessions");
+      const own = all.filter((v) => v.driverId === id);
+      for (const name of new Set(
+        all
+          .filter(
+            (v) =>
+              typeof v.driverId === "string" &&
+              v.driverId !== id &&
+              own.some((x) => x.constructorId === v.constructorId),
+          )
+          .map((v) => String(v.driverId)),
+      )) {
+        teammateCounts.set(name, (teammateCounts.get(name) || 0) + 1);
+      }
+    }
+  }
+  const teammate = [...teammateCounts.entries()].sort((a, b) => b[1] - a[1])[0];
   const query = (p.get("search") || "").toLowerCase();
   const name = id
     ? a?.profiles[key]?.[id]
@@ -223,7 +260,8 @@ export function Archive() {
       ) : id ? (
         !name ? (
           <p>
-            未收录此对象。<Link to="/archive">返回资料</Link>
+            未收录此对象。
+            <Link to={y ? "/archive?season=" + y : "/archive"}>返回资料</Link>
           </p>
         ) : (
           <>
@@ -234,11 +272,14 @@ export function Archive() {
               <label>
                 档案赛季{" "}
                 <select
+                  aria-label="档案赛季"
                   value={y || ""}
                   onChange={(e) => patch({ season: e.target.value })}
                 >
                   {!years.includes(y) && (
-                    <option value={y || ""}>{y} · 未有档案记录</option>
+                    <option value={y || ""}>
+                      {y ? y + " · 未有档案记录" : "无此赛季"}
+                    </option>
                   )}
                   {[...years].reverse().map((i) => (
                     <option key={i}>{i}</option>
@@ -246,13 +287,23 @@ export function Archive() {
                 </select>
               </label>
             )}
+            {group !== "seasons" &&
+              y &&
+              years.includes(y) &&
+              !a.observedSeasons[key + ":" + id]?.includes(y) && (
+                <p>
+                  该季仅有已收录报名或赛历资料，暂无已公布会话分类；不代表实际参赛。
+                </p>
+              )}
             {group === "seasons" && (
               <p>
                 车手冠军：{display(a.champions[id]?.[0], a)}　车队冠军：
                 {display(a.champions[id]?.[1], a, "constructors")}
               </p>
             )}
-            {s ? (
+            {!y ? (
+              <p>无此赛季。请选择有效档案赛季。</p>
+            ) : s ? (
               <>
                 {individual && (
                   <p>
@@ -261,6 +312,23 @@ export function Archive() {
                     {partnerIds.length
                       ? partnerIds.map((i) => display(i)).join(" / ")
                       : "未收录"}
+                  </p>
+                )}
+                {teammate && (
+                  <p>
+                    <Link
+                      to={
+                        "/analysis?tool=compare&season=" +
+                        y +
+                        "&a=" +
+                        encodeURIComponent(id ?? "") +
+                        "&b=" +
+                        encodeURIComponent(teammate[0])
+                      }
+                    >
+                      与 {display(teammate[0])} 同季比较
+                    </Link>
+                    （{teammate[1]}站同构造商正式分类记录）
                   </p>
                 )}
                 {individual && !book.snap?.payload ? (
@@ -298,6 +366,74 @@ export function Archive() {
                             rr.map((x) => (
                               <div key={x.team}>
                                 {display(x.team)} · {relationLabel(x)}
+                                {(() => {
+                                  const d =
+                                    book.snap?.payload?.detail[String(r.round)];
+                                  if (!d) return null;
+                                  const results = rows(
+                                    d.results.RACE,
+                                    "sessions",
+                                  ).filter(
+                                    (v) =>
+                                      v.driverId === id &&
+                                      v.constructorId === x.team,
+                                  );
+                                  if (results.length !== 1) return null;
+                                  const one = results[0];
+                                  const start = startPositionEvidence(
+                                    d,
+                                    "RACE",
+                                    one,
+                                  );
+                                  const same = (v: any) =>
+                                    v.driverId === id &&
+                                    v.constructorId === x.team &&
+                                    v.driverNumber === one.driverNumber;
+                                  const fastest = rows(d.fast, "fast").filter(
+                                    same,
+                                  );
+                                  const pit = rows(d.pit, "pit").filter(same);
+                                  return (
+                                    <small className="sp-driver-detail">
+                                      初始格{" "}
+                                      {displayStartPosition(start.initial)} ·{" "}
+                                      {start.startLabel}
+                                      {start.shared
+                                        ? "（非本人起跑认定）"
+                                        : ""}{" "}
+                                      {displayStartPosition(start.recorded)} ·
+                                      正式分类 {String(one.positionText ?? "—")}{" "}
+                                      · 积分 {String(one.points ?? "—")} ·
+                                      最快圈{" "}
+                                      {fastest.length === 1
+                                        ? String(fastest[0].time ?? "—")
+                                        : "—"}{" "}
+                                      · 进站{" "}
+                                      {one.pitStops === null
+                                        ? "—"
+                                        : String(one.pitStops)}{" "}
+                                      {pit.length
+                                        ? "（已收录第 " +
+                                          pit
+                                            .map(
+                                              (p) =>
+                                                p.lap +
+                                                " 圈" +
+                                                (typeof p.timeMillis ===
+                                                "number"
+                                                  ? " " +
+                                                    (
+                                                      p.timeMillis / 1000
+                                                    ).toFixed(3) +
+                                                    " 秒"
+                                                  : ""),
+                                            )
+                                            .join("、") +
+                                          "）"
+                                        : ""}
+                                    </small>
+                                  );
+                                })()}
                               </div>
                             ))
                           ) : (
@@ -333,6 +469,42 @@ export function Archive() {
                       : "本站无可定位到具体分站的资料记录。"}
                   </p>
                 )}
+                {individual && s.technical && (
+                  <details className="sp-note">
+                    <summary>
+                      赛季报名技术档案（车架 / 发动机 / 轮胎供应商）
+                    </summary>
+                    <Table
+                      caption={
+                        s.year +
+                        "赛季报名资料；仅列已收录型号及明确轮次，不能推算每站升级或剩余额度"
+                      }
+                      heads={["构造商", "车架", "发动机", "轮胎供应商"]}
+                      records={s.technical
+                        .filter((t) =>
+                          group === "teams"
+                            ? t.constructorId === id
+                            : partnerIds.includes(t.constructorId),
+                        )
+                        .map((t) => [
+                          display(t.constructorId),
+                          ...[t.chassis, t.engines, t.tyres].map((xs) =>
+                            xs.length
+                              ? xs
+                                  .map(
+                                    (x) =>
+                                      display(x.id) +
+                                      (x.rounds?.length
+                                        ? "（R" + x.rounds.join(",") + "）"
+                                        : "（未标具体轮次）"),
+                                  )
+                                  .join(" / ")
+                              : null,
+                          ),
+                        ])}
+                    />
+                  </details>
+                )}
               </>
             ) : (
               <Load state={sea} />
@@ -342,6 +514,35 @@ export function Archive() {
       ) : (
         <>
           <div className="sp-row">
+            <label>
+              赛季{" "}
+              <select
+                aria-label="赛季"
+                value={
+                  requested === null
+                    ? "auto"
+                    : year === null
+                      ? requested
+                      : String(year)
+                }
+                onChange={(e) =>
+                  patch({
+                    season: e.target.value === "auto" ? null : e.target.value,
+                  })
+                }
+              >
+                <option value="auto">自动 · 最近有实际资料</option>
+                {requested !== null && year === null && (
+                  <option value={requested}>无此赛季</option>
+                )}
+                {seasons.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                    {v === latest ? " · 预定" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label>
               档案分类{" "}
               <select
@@ -365,6 +566,40 @@ export function Archive() {
               />
             </label>
           </div>
+          {requested === null ? (
+            <small>
+              按对象最近有已公布会话分类的赛季打开；只有名册或赛历资料时按实际覆盖选择。
+            </small>
+          ) : year === null ? (
+            <p>无此赛季。请重新选择。</p>
+          ) : (
+            <small>
+              限定查看 {year} 赛季；没有该季记录的对象不会自动切换赛季。
+            </small>
+          )}
+          {!query && s && (group === "drivers" || group === "teams") && (
+            <section>
+              <h2>{s.year} 正式积分榜档案入口</h2>
+              <div className="sp-grid">
+                {rows(
+                  group === "drivers" ? s.ds : s.ts,
+                  group === "drivers" ? "ds" : "ts",
+                )
+                  .slice(0, 24)
+                  .map((r, i) => {
+                    const id = String(
+                      group === "drivers" ? r.driverId : r.constructorId,
+                    );
+                    return (
+                      <Link key={i} to={profileHref(a, group, id, requested)}>
+                        {r.positionText} · {display(id, a, key)}{" "}
+                        <small>{r.points} 分</small>
+                      </Link>
+                    );
+                  })}
+              </div>
+            </section>
+          )}
           <div className="sp-grid">
             {Object.keys(
               group === "seasons" ? a.champions : a.profiles[key] || {},
@@ -380,19 +615,7 @@ export function Archive() {
               )
               .slice(0, 100)
               .map((i) => (
-                <Link
-                  key={i}
-                  to={
-                    "/archive/" +
-                    group +
-                    "/" +
-                    i +
-                    (group === "seasons"
-                      ? ""
-                      : "?season=" +
-                        (a.seasons[key + ":" + i]?.at(-1) || latest))
-                  }
-                >
+                <Link key={i} to={profileHref(a, group, i, requested)}>
                   {group === "seasons" ? i : display(i, a, key)}
                 </Link>
               ))}
@@ -426,37 +649,106 @@ export function Sources() {
             <a href={x.url}>{x.tag}</a> · {x.schema} ·{" "}
             {x.published.slice(0, 10)} ·{" "}
             {x.tag.includes("beta")
-              ? "仅预定赛历及报名关系，可能调整"
+              ? "2027 仅预定赛历及报名关系；用于补充已核历史领跑圈段、冲刺最快圈，历史正式分类仍采用稳定版"
               : "正式历史快照"}
           </p>
         ))}
       </section>
       <section>
+        <h2>赛道轮廓和周边气象观测</h2>
+        <p>
+          赛道轮廓来自 Jules Roy / F1DB · CC BY
+          4.0（保留来源图形，本站反色展示）。阿布扎比与上海的周边气象观测来自{" "}
+          <a href="https://doi.org/10.25921/jp3d-3v19">NOAA NCEI GHCNh</a> ·{" "}
+          <a href="https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ncdc:C01688">
+            CC0 1.0 元数据
+          </a>
+          ；仅特定站点及历史窗口，不能当作实时赛道天气。
+        </p>
+      </section>
+      <section>
+        <h2>历史赛况精选与比赛日模型背景</h2>
+        <p>
+          2026赛季14站26条交叉核过的个别事实、卡塔尔与阿布扎比2站6组公开报道策略（各3组、4位不同车手）：
+          <a href="/sport/editorial-facts-2026.json">
+            独立 CC BY-SA 4.0 事实资产、原出处与修改说明
+          </a>
+          （jtrotman、Wikipedia
+          贡献者、F1DB）。不同圈号冲突留空，报道胎序与F1DB真实进站圈分开；不等于完整赛控计时/胎龄数据。
+        </p>
+        <p>
+          1167场比赛当地日模型背景来自{" "}
+          <a href="/sport/modelled-weather/manifest.json">
+            独立 CC BY-SA 4.0 数据切片
+          </a>
+          （Lap Ledger / Open-Meteo / Copernicus ERA5/ERA5-Land /
+          F1DB），按比赛、布局、日期筛选；每日最高气温/全天模型降雨不能当成比赛过程中的实际温度或降雨。2026只覆盖前19站。
+        </p>
+      </section>
+      <section>
+        <h2>开赛气象预报源</h2>
+        <p>
+          <a href="https://registry.opendata.aws/noaa-gfs-bdp-pds/">NOAA GFS</a>{" "}
+          免费公开模型数据已核实可读取限定字段，非实测。尚未部署自动更新任务；任何赛站在预报窗口之外、或没有带有效时刻的已核快照时，不显示天气数值。
+        </p>
+      </section>
+      <section>
         <h2>高级项目为什么不能实时看？</h2>
         <p>
-          历史研究接口连通不等于取得在中国公开分发的授权。本站不从浏览器调用非商业研究源；即时遥测、无线电、赛道测量与赛前天气均未开通公开分发。FIA
-          资料只链接，不搬运文件。研究验证与公开产品严格分离。
+          历史研究接口连通不等于取得在中国公开分发的授权。本站不从浏览器调用非商业研究源；全车瞬时遥测、无线电、赛道实测等未开通公开分发；赛前预报仅验证免费源，未部署自动更新。FIA
+          资料只链接，不搬运文件。研究验证与公开产品严格分离。已核的历史领跑、进站、正式分类前车差和最快圈可用于按圈复盘，不构成完整实时回放。
         </p>
       </section>
       <Table
         caption="21 项覆盖目录"
-        heads={["功能", "可用程度", "入口"]}
+        heads={["功能", "可用程度", "数据范围", "入口"]}
         records={features.map(([id, title, desc, section, status]) => [
-          title,
+          <span id={"obs" + id}>{title}</span>,
           status,
-          <Link
-            to={
-              section === "standings"
-                ? "/standings"
-                : section === "archive"
-                  ? "/archive"
-                  : ["pace", "strategy", "compare"].includes(section)
-                    ? "/analysis?tool=" + section
-                    : href(2026, 23, section) + "#obs" + id
-            }
-          >
-            查看 →
-          </Link>,
+          desc,
+          id === "15" ? (
+            <a
+              href="https://www.formula1.com/en/toolbar/broadcast-information"
+              rel="noreferrer"
+            >
+              正规转播入口 ↗
+            </a>
+          ) : (
+            <Link
+              to={
+                section === "standings"
+                  ? "/standings"
+                  : section === "archive"
+                    ? "/archive"
+                    : ["pace", "strategy", "compare"].includes(section)
+                      ? "/analysis?tool=" +
+                        section +
+                        "&season=" +
+                        lastHistoricalSeason
+                      : id === "13"
+                        ? href(2026, 2, "recap", "RACE") +
+                          "#selected-race-events"
+                        : id === "10"
+                          ? href(latest, 1, "overview") + "#obs10"
+                          : href(lastHistoricalSeason, 23, section) +
+                            (id === "11"
+                              ? "#tyre-strategy"
+                              : id === "19" || id === "14"
+                                ? "#lap-replay"
+                                : ["01", "04", "05", "12", "16", "17"].includes(
+                                      id,
+                                    )
+                                  ? id === "17"
+                                    ? "#obs04"
+                                    : id === "01"
+                                      ? ""
+                                      : "#obs" + id
+                                  : "")
+              }
+            >
+              查看 →
+            </Link>
+          ),
         ])}
       />
     </Frame>

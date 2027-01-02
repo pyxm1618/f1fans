@@ -6,6 +6,9 @@ export const seasons = Object.keys(manifest.seasons)
 export const latest = manifest.latest,
   releases = manifest.releases,
   columns = manifest.columns;
+export const lastHistoricalSeason = Math.max(
+  ...seasons.filter((y) => !String(tag(y)).includes("beta")),
+);
 export const grantedFile = (file: string) =>
   Object.hasOwn(manifest.files, file);
 export type Status =
@@ -38,6 +41,7 @@ export type Race = {
   sessions: [string, string | null, string | null][];
   winners: string[];
   classified: boolean;
+  forecastCoordinate?: [number, number];
 };
 export type Season = {
   year: number;
@@ -53,6 +57,14 @@ export type Season = {
     string | null,
   ][];
   races: Race[];
+  technical?: {
+    entrantId: string;
+    constructorId: string;
+    engineManufacturerId: string | null;
+    chassis: { id: string; rounds: number[] | null }[];
+    engines: { id: string; rounds: number[] | null }[];
+    tyres: { id: string; rounds: number[] | null }[];
+  }[];
 };
 export type Detail = {
   results: Record<string, Row[]>;
@@ -62,6 +74,13 @@ export type Detail = {
   pit: Row[];
   ds: Row[];
   ts: Row[];
+  historicalExtras?: Record<
+    string,
+    {
+      leading?: { laps: number; rows: Row[] } | { invalid: true };
+      fast?: Row[];
+    }
+  >;
 };
 export type SessionBook = {
   year: number;
@@ -71,15 +90,16 @@ export type SessionBook = {
 export type Profiles = {
   profiles: Record<string, Record<string, string>>;
   seasons: Record<string, number[]>;
+  observedSeasons: Record<string, number[]>;
   champions: Record<string, (string | null)[]>;
 };
 export const buildStamp = "2027-01-01T12:42:00Z";
 export function tag(year: number) {
   return manifest.seasons[String(year) as keyof typeof manifest.seasons];
 }
-export function season(value: string | null) {
+export function season(value: string | null, defaultYear = latest) {
   return value === null
-    ? latest
+    ? defaultYear
     : /^\d{4}$/.test(value) && seasons.includes(Number(value))
       ? Number(value)
       : null;
@@ -123,7 +143,7 @@ export type LoadOptions = {
 function valid(file: string, value: any) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   if (file === "archive.json")
-    return ["profiles", "seasons", "champions"].every(
+    return ["profiles", "seasons", "observedSeasons", "champions"].every(
       (k) => value[k] && typeof value[k] === "object",
     );
   const y = Number(file.slice(0, 4));

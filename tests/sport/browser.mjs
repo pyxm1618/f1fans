@@ -172,7 +172,7 @@ try {
     ),
   );
   record("OBS01 public calendar, month, ICS");
-  await go("/standings");
+  await go("/standings?season=2027");
   await txt("2027 暂无正式积分");
   await page.getByText("主动查看上一赛季").click();
   await txt("安东内利");
@@ -199,29 +199,31 @@ try {
   record("OBS04 independent classification versions; back/forward history");
   await go("/race-center/2026/23?phase=timing&session=RACE");
   await txt("1:27.335");
-  for (const n of ["06", "07", "08", "09", "13", "15"]) {
-    await page.locator("#obs" + n + " summary").click();
-    assert(
-      await page
-        .locator("#obs" + n + " p")
-        .first()
-        .isVisible(),
-    );
-  }
-  record("OBS05–09/13/15 timing permission cards & real fastest lap");
+  await txt("逐圈领跑与赛后事件");
+  await txt("赛道周边气象观测");
+  await page
+    .getByRole("link", { name: "计时、车位、遥测等数据覆盖 →" })
+    .click();
+  await txt("21 项覆盖目录");
+  assert.match(
+    await page.locator("#obs08").locator("..").locator("..").innerText(),
+    /瞬时速度.*未接入/,
+  );
+  record(
+    "OBS05–09/13/15 real fastest lap, leader & weather facts; centralized permission boundary",
+  );
   await go("/race-center/2026/23?phase=recap&session=RACE");
   await txt("21.464 s");
   await txt("21.884 s");
-  for (const n of ["11", "14", "19"])
-    await page.locator("#obs" + n + " summary").click();
+  await txt("精选轮胎策略");
+  await txt("逐圈领跑与赛后事件");
   record(
-    "OBS11/12/14/19 licensed pit lane, unknown stationary & replay boundary",
+    "OBS11/12/14/19 specific verified tyre notes, pit lane, original race leader facts",
   );
   await go("/race-center/2027/5?phase=overview&session=RACE");
   await txt("周末时刻");
-  await page.locator("#obs10 summary").click();
-  await txt("超出供应商预报窗口");
-  record("OBS10 non-forecast outside permitted service");
+  await txt("超出 GFS 模型");
+  record("OBS10 no false forecast outside real source window");
   await go("/race-center/2026/23?phase=technical&session=RACE");
   await txt("30号车");
   assert.equal(await page.locator("#obs16 a").count(), 2);
@@ -248,7 +250,7 @@ try {
   await txt("21 项覆盖目录");
   assert.equal(await page.locator("tbody tr").count(), 21);
   record("All 21 discoverable from sources directory");
-  await go("/standings");
+  await go("/standings?season=2027");
   await txt("2027 暂无正式积分");
   withhold = true;
   await page.getByLabel("赛季", { exact: true }).selectOption("2024");
