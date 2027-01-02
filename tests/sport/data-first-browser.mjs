@@ -131,6 +131,13 @@ try {
     await screenshot("03-lap-replay-" + w, "#lap-replay");
     await p.getByRole("link", { name: "赛前", exact: true }).click();
     await p.locator(".sp-circuit img").waitFor();
+    // Visibility can precede loading a lazy source SVG. Wait for the
+    // actual image to finish, then assert that its natural dimensions exist.
+    await p.locator(".sp-circuit img").scrollIntoViewIfNeeded();
+    await p.waitForFunction(() => {
+      const image = document.querySelector(".sp-circuit img");
+      return image?.complete && image.naturalWidth > 0;
+    });
     assert(
       await p
         .locator(".sp-circuit img")
@@ -171,7 +178,17 @@ try {
   assert.match(await p.locator(".sp-replay-head").innerText(), /1 \/ 19/);
   await p.getByLabel("历史圈号").fill("13");
   assert.match(await p.locator(".sp-events").innerText(), /霍肯伯格.*安全车/);
-  assert.equal(await p.locator("#obs09").count(), 0);
+  // Expanded actual weather coverage: sprint uses the actual time-window,
+  // not the RACE observations preserved by the earlier audit.
+  await p.locator("#obs09").getByText("赛道周边气象观测").waitFor();
+  await p
+    .locator("#obs09")
+    .getByText(/SPRINT 会话计划时点/)
+    .waitFor();
+  assert(
+    !(await p.locator("#obs09").innerText()).includes("RACE 会话计划时点"),
+  );
+  assert.equal(await p.locator("#modelled-weather").count(), 0);
   await screenshot("08-china-sprint", "#lap-replay");
   await p.getByLabel("会话").selectOption("RACE");
   await txt("1 / 56 圈");

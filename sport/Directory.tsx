@@ -10,6 +10,7 @@ import {
   rows,
   bj,
   releases,
+  grantedFile,
   type Season,
   type Profiles,
   type SessionBook,
@@ -19,6 +20,19 @@ import { standingChoices, trendMatch } from "./standingIdentity";
 import { relations, relationLabel } from "./relations";
 import { bjDate } from "./calendar";
 import { features } from "./features";
+import { RefreshHealth } from "./RefreshHealth";
+import {
+  dynamicSourceLink,
+  namedSourceLinks,
+  type SourceLink,
+  type SourceScope,
+} from "./sourceNavigation";
+import { type WeatherBook } from "./HistoricalEnvironment";
+import {
+  readForecastCache,
+  mergeForecastCaches,
+  type ForecastCache,
+} from "./forecastCache";
 import {
   Frame,
   Hero,
@@ -157,6 +171,66 @@ const ids = {
   circuits: "赛道",
   seasons: "赛季",
 };
+/** A lead is a ranking from the published season table, not a title.
+ * Each confirmed title is independently projected from F1DB's explicit
+ * season championshipWon flag by the importer. */
+function SeasonChampionship({
+  a,
+  id,
+  season,
+}: {
+  a: Profiles;
+  id: string;
+  season: Season | null | undefined;
+}) {
+  return (
+    <p data-testid="season-championship">
+      {(["ds", "ts"] as const).map((kind, index) => {
+        const name = kind === "ds" ? "车手" : "车队";
+        const key = kind === "ds" ? "driverId" : "constructorId";
+        const title = a.champions[id]?.[index];
+        const group = kind === "ds" ? "drivers" : "constructors";
+        let label: React.ReactNode;
+        if (title) {
+          label = (
+            <>
+              {name}冠军：{display(title, a, group)}
+            </>
+          );
+        } else if (!season) {
+          label = <>{name}：积分资料待读取，冠军未确认</>;
+        } else {
+          const standings = rows(season[kind], kind);
+          const leaders = standings.filter((r) => r.positionText === "1");
+          const lead =
+            leaders.length === 1 && typeof leaders[0][key] === "string"
+              ? leaders[0]
+              : null;
+          const choice =
+            lead &&
+            standingChoices(standings, kind).find((c) => c.row === lead);
+          label = lead ? (
+            <>
+              {name}积分领先：{choice?.label ?? display(lead[key], a, group)}
+              {typeof lead.points === "number" && "（" + lead.points + " 分）"}
+              ；冠军尚未由来源确认
+            </>
+          ) : standings.length ? (
+            <>{name}：榜首身份待确认，冠军未确认</>
+          ) : (
+            <>{name}：暂无已公布积分</>
+          );
+        }
+        return (
+          <React.Fragment key={kind}>
+            {index > 0 && "　"}
+            <span data-championship={kind}>{label}</span>
+          </React.Fragment>
+        );
+      })}
+    </p>
+  );
+}
 export function Archive() {
   const params = useParams(),
     { p, patch, year } = useQuery(lastHistoricalSeason);
@@ -296,10 +370,7 @@ export function Archive() {
                 </p>
               )}
             {group === "seasons" && (
-              <p>
-                车手冠军：{display(a.champions[id]?.[0], a)}　车队冠军：
-                {display(a.champions[id]?.[1], a, "constructors")}
-              </p>
+              <SeasonChampionship a={a} id={id} season={s} />
             )}
             {!y ? (
               <p>无此赛季。请选择有效档案赛季。</p>
@@ -538,7 +609,7 @@ export function Archive() {
                 {seasons.map((v) => (
                   <option key={v} value={v}>
                     {v}
-                    {v === latest ? " · 预定" : ""}
+                    {v > lastHistoricalSeason ? " · 预定" : ""}
                   </option>
                 ))}
               </select>
@@ -627,7 +698,149 @@ export function Archive() {
     </Frame>
   );
 }
+function useSourceScope(year: number | null) {
+  const season = useFacts<Season>(year ? year + ".json" : null);
+  const book = useFacts<SessionBook>(year ? year + "-sessions.json" : null);
+  const weatherFile =
+    year && grantedFile(year + "-weather.json") ? year + "-weather.json" : null;
+  const weather = useFacts<WeatherBook>(weatherFile);
+  const scope: SourceScope = {
+    year: year ?? 0,
+    season: season.snap?.payload ?? null,
+    book: book.snap?.payload ?? null,
+    weather: weather.snap?.payload ?? null,
+  };
+  return {
+    scope,
+    pending:
+      !!year &&
+      (!season.snap || !book.snap || (!!weatherFile && !weather.snap)),
+    unavailable:
+      !!year &&
+      ((!scope.season && !!season.snap) ||
+        (!scope.book && !!book.snap) ||
+        (!!weatherFile && !!weather.snap && !scope.weather)),
+  };
+}
 export function Sources() {
+  const { p, patch, year } = useQuery(latest);
+  const auto = p.get("season") === null;
+  const primary = useSourceScope(year);
+  const historical = useSourceScope(
+    auto && lastHistoricalSeason !== year && lastHistoricalSeason !== 2026
+      ? lastHistoricalSeason
+      : null,
+  );
+  const named = useSourceScope(2026);
+  const scopes = [
+    primary,
+    ...(auto && historical.scope.year ? [historical] : []),
+    ...(auto && year !== 2026 ? [named] : []),
+  ];
+  const [forecast, setForecast] = useState<ForecastCache | null>(null);
+  const [forecastPending, setForecastPending] = useState(true);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let live = true;
+    const ac = new AbortController();
+    let active = false;
+    const read = async () => {
+      if (active) return;
+      active = true;
+      try {
+        const v = await readForecastCache(ac.signal);
+        if (live) setForecast((previous) => mergeForecastCaches(previous, v));
+      } catch {
+        /* Unavailable is not a fabricated forecast. A still-valid same-session cached receipt may remain. */
+      } finally {
+        if (live) setForecastPending(false);
+        active = false;
+      }
+    };
+    const sync = () => setNow(Date.now());
+    read();
+    sync();
+    const timer = setInterval(read, 300000),
+      clock = setInterval(sync, 1000);
+    const visible = () => {
+      sync();
+      read();
+    };
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      live = false;
+      ac.abort();
+      clearInterval(timer);
+      clearInterval(clock);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, []);
+  const entries = (id: string) => {
+    if (id === "15")
+      return (
+        <a
+          href="https://www.formula1.com/en/toolbar/broadcast-information"
+          rel="noreferrer"
+        >
+          正规转播入口 ↗
+        </a>
+      );
+    const links: SourceLink[] = [];
+    let note = "";
+    let primaryUnavailable = false;
+    if (id !== "11" && id !== "13") {
+      if (!year) note = "无此赛季。";
+      else if (id === "10" && forecastPending) note = "正在核对预报缓存…";
+      else {
+        for (const current of scopes) {
+          if (current.pending) {
+            note = "正在读取已核对的赛季资料…";
+            break;
+          }
+          const candidate = dynamicSourceLink(id, current.scope, forecast, now);
+          if (candidate) {
+            links.push(candidate);
+            if (current !== primary)
+              note =
+                (primaryUnavailable
+                  ? "最新赛季资料暂不可核对；"
+                  : "最新赛季暂无此项已核资料；") + "历史示例：";
+            break;
+          }
+          if (current === primary) primaryUnavailable = current.unavailable;
+        }
+        if (!links.length && !note)
+          note = primaryUnavailable
+            ? "所选资料暂不可核对。"
+            : id === "10"
+              ? "当前无有效同场预报。"
+              : "所选赛季暂无此项已核资料。";
+      }
+    }
+    const originals = named.pending ? [] : namedSourceLinks(id, named.scope);
+    // Historical claims keep their independent provenance, even if the
+    // current year's analogous category is unavailable or has new data.
+    for (const x of originals) {
+      if (!links.some((l) => l.to === x.to)) links.push(x);
+    }
+    if (!links.length && (id === "11" || id === "13"))
+      note = named.pending
+        ? "正在读取2026年原始史料…"
+        : "具名历史资料暂不可核对。";
+    return (
+      <>
+        {note && <div>{note}</div>}
+        {links.map((x, i) => (
+          <div key={x.to}>
+            <Link to={x.to}>
+              {i > 0 && x.year !== year ? "历史资料 · " : ""}
+              {x.label} →
+            </Link>
+          </div>
+        ))}
+      </>
+    );
+  };
   return (
     <Frame>
       <Hero eyebrow="PROVENANCE / 数据使用说明" title="来源与覆盖">
@@ -642,7 +855,7 @@ export function Sources() {
           <a href="https://creativecommons.org/licenses/by/4.0/">
             CC BY 4.0
           </a>{" "}
-          使用。本站筛选字段、中文化、按赛季切片和计算；并非上游背书。获取日期：2027-01-01。授权不涵盖任何第三方影像或音频。
+          使用。本站筛选字段、中文化、按赛季切片和计算；并非上游背书。以下显示源发行时间，更新检查时间另列。授权不涵盖任何第三方影像或音频。
         </p>
         {releases.map((x) => (
           <p key={x.tag}>
@@ -654,16 +867,21 @@ export function Sources() {
           </p>
         ))}
       </section>
+      <RefreshHealth />
       <section>
         <h2>赛道轮廓和周边气象观测</h2>
         <p>
           赛道轮廓来自 Jules Roy / F1DB · CC BY
-          4.0（保留来源图形，本站反色展示）。阿布扎比与上海的周边气象观测来自{" "}
+          4.0（保留来源图形，本站反色展示）。2026全部23站、114个已有分类会话对应的周边气象观测：22站来自{" "}
           <a href="https://doi.org/10.25921/jp3d-3v19">NOAA NCEI GHCNh</a> ·{" "}
           <a href="https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ncdc:C01688">
             CC0 1.0 元数据
           </a>
-          ；仅特定站点及历史窗口，不能当作实时赛道天气。
+          ；巴库站采用 Iowa State University IEM 实际机场观测（
+          <a href="https://mesonet.agron.iastate.edu/disclaimer.php">
+            公共领域许可
+          </a>
+          ）。实际测站与独立会话时点附近的观测，不是赛道实测，也不能当成完整现场天气。
         </p>
       </section>
       <section>
@@ -689,16 +907,37 @@ export function Sources() {
         <h2>开赛气象预报源</h2>
         <p>
           <a href="https://registry.opendata.aws/noaa-gfs-bdp-pds/">NOAA GFS</a>{" "}
-          免费公开模型数据已核实可读取限定字段，非实测。尚未部署自动更新任务；任何赛站在预报窗口之外、或没有带有效时刻的已核快照时，不显示天气数值。
+          免费公开模型数据自动采集与同场缓存已经接线，可由独立刷新任务持续运行，非实测。实际生产尚未启用；任何赛站在预报窗口之外、或没有带有效时刻的已核快照时，不显示天气数值。
         </p>
       </section>
       <section>
         <h2>高级项目为什么不能实时看？</h2>
         <p>
-          历史研究接口连通不等于取得在中国公开分发的授权。本站不从浏览器调用非商业研究源；全车瞬时遥测、无线电、赛道实测等未开通公开分发；赛前预报仅验证免费源，未部署自动更新。FIA
+          历史研究接口连通不等于取得在中国公开分发的授权。本站不从浏览器调用非商业研究源；全车瞬时遥测、无线电、赛道实测等未开通公开分发；免费赛前预报已实现独立自动采集任务，线上尚未部署。赛果、积分等按公开发行版本刷新，不是完整赛中实时数据。FIA
           资料只链接，不搬运文件。研究验证与公开产品严格分离。已核的历史领跑、进站、正式分类前车差和最快圈可用于按圈复盘，不构成完整实时回放。
         </p>
       </section>
+      <label>
+        资料入口赛季{" "}
+        <select
+          aria-label="资料入口赛季"
+          value={auto ? "auto" : (year ?? "")}
+          onChange={(e) =>
+            patch({ season: e.target.value === "auto" ? null : e.target.value })
+          }
+        >
+          <option value="auto">自动 · 最新同类已核资料</option>
+          {!auto && !year && <option value="">无此赛季</option>}
+          {seasons.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>
+        动态入口按已发布的同类资料定位；具名历史资料始终保留实际年份、赛站及会话。缺资料不连接未有内容的位置。
+      </p>
       <Table
         caption="21 项覆盖目录"
         heads={["功能", "可用程度", "数据范围", "入口"]}
@@ -706,49 +945,7 @@ export function Sources() {
           <span id={"obs" + id}>{title}</span>,
           status,
           desc,
-          id === "15" ? (
-            <a
-              href="https://www.formula1.com/en/toolbar/broadcast-information"
-              rel="noreferrer"
-            >
-              正规转播入口 ↗
-            </a>
-          ) : (
-            <Link
-              to={
-                section === "standings"
-                  ? "/standings"
-                  : section === "archive"
-                    ? "/archive"
-                    : ["pace", "strategy", "compare"].includes(section)
-                      ? "/analysis?tool=" +
-                        section +
-                        "&season=" +
-                        lastHistoricalSeason
-                      : id === "13"
-                        ? href(2026, 2, "recap", "RACE") +
-                          "#selected-race-events"
-                        : id === "10"
-                          ? href(latest, 1, "overview") + "#obs10"
-                          : href(lastHistoricalSeason, 23, section) +
-                            (id === "11"
-                              ? "#tyre-strategy"
-                              : id === "19" || id === "14"
-                                ? "#lap-replay"
-                                : ["01", "04", "05", "12", "16", "17"].includes(
-                                      id,
-                                    )
-                                  ? id === "17"
-                                    ? "#obs04"
-                                    : id === "01"
-                                      ? ""
-                                      : "#obs" + id
-                                  : "")
-              }
-            >
-              查看 →
-            </Link>
-          ),
+          entries(id),
         ])}
       />
     </Frame>

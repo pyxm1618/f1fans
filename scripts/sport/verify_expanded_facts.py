@@ -19,7 +19,7 @@ for r in src[0]['races']:
  d=books[y][str(n)];b=beta[y,n]
  assert all(r[k]==b[k] for k in ['id','grandPrixId','circuitId','circuitLayoutId'])
  counts['races']+=1
- for t,k in [('fast','fastestLaps'),('pit','pitStops')]:
+ for t,k in [('fast','fastestLaps'),('pit','pitStops'),('dotd','driverOfTheDayResults')]:
   assert decode(d[t],t)==[project(a,t) for a in r.get(k)or[]]
   counts[t]+=len(d[t])
  for session,prefix,l,leader in [('RACE','race','laps','leadingLaps'),('SPRINT','sprintRace','sprintRaceLaps','sprintLeadingLaps')]:
@@ -63,6 +63,12 @@ for i,source in enumerate(src):
    for key,sourceKey,idKey in [('chassis','chassis','chassisId'),('engines','engines','engineId'),('tyres','tyreManufacturers','tyreManufacturerId')]:
     assert a[key]==[{'id':v[idKey],'rounds':v.get('rounds')} for v in c.get(sourceKey)or[]]
    counts['technicalRows']+=1
+  indexed={r['id']:r for r in source['races'] if r['year']==y}
+  for race in current['races']:
+   rawRace=indexed[race['id']]
+   for key in ('distance','scheduledLaps','scheduledDistance','sprintRaceLaps','sprintRaceDistance','sprintRaceScheduledLaps','sprintRaceScheduledDistance','circuitType','direction','qualifyingFormat','sprintQualifyingFormat','driversChampionshipDecider','constructorsChampionshipDecider'):
+    assert race.get(key)==rawRace.get(key),(y,race['round'],key)
+    counts['raceSpecificationFields']+=1
   if y==2027:
    assert all(not v.get('historicalExtras') for v in json.load(open(root/'2027-sessions.json'))['detail'].values())
    circuits={c['id']:[c.get('latitude'),c.get('longitude')] for c in source['circuits']}

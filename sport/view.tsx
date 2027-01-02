@@ -1,11 +1,17 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useContext, useRef } from "react";
 import { Link, useSearchParams, useLocation } from "react-router-dom";
 import {
   sharedFacts,
+  refreshGeneration,
+  refreshNotice,
+  peekFacts,
+  retainFactDemand,
   season,
   seasons,
   source,
   latest,
+  lastHistoricalSeason,
+  activeRefreshDigest,
   grandPrix,
   type Snapshot,
   type Race,
@@ -13,26 +19,36 @@ import {
 import { sportNavigationHref } from "./navigation";
 export const raceName = (r: Race) =>
   grandPrix[r.grandPrixId] || r.grandPrixId.replaceAll("-", " ");
+export const FactsRefreshTick = React.createContext(0);
 export function useFacts<T>(file: string | null) {
+  const attempt = useContext(FactsRefreshTick);
+  const revision = refreshGeneration();
   const [data, set] = useState<{
     file: string;
     revision: number;
     snap: Snapshot<T>;
   } | null>(null);
   const [counter, retry] = useState(0);
+  const lastRetry = useRef(0);
+  useEffect(() => (file ? retainFactDemand(file) : undefined), [file]);
   useEffect(() => {
     if (!file) return;
     let live = true;
     const ac = new AbortController();
-    sharedFacts<T>(file, { signal: ac.signal, force: counter > 0 })
+    const manual = counter !== lastRetry.current;
+    lastRetry.current = counter;
+    sharedFacts<T>(file, {
+      signal: ac.signal,
+      force: manual || peekFacts(file)?.quality === "stale",
+    })
       .then((snap) => {
-        if (live) set({ file, revision: counter, snap });
+        if (live) set({ file, revision, snap });
       })
       .catch((e) => {
         if (live)
           set({
             file,
-            revision: counter,
+            revision,
             snap: {
               status: "temporary_error",
               quality: "partial",
@@ -46,9 +62,11 @@ export function useFacts<T>(file: string | null) {
       live = false;
       ac.abort();
     };
-  }, [file, counter]);
+  }, [file, counter, attempt, revision]);
   return {
-    snap: data?.file === file && data.revision === counter ? data?.snap : null,
+    snap:
+      (data?.file === file && data.revision === revision ? data.snap : null) ??
+      (file ? (peekFacts<T>(file) ?? null) : null),
     retry: () => retry((x) => x + 1),
   };
 }
@@ -94,7 +112,7 @@ export function SeasonPick({
         {seasons.map((y) => (
           <option key={y} value={y}>
             {y}
-            {y === latest ? " · 预定" : ""}
+            {y > lastHistoricalSeason ? " · 预定" : ""}
           </option>
         ))}
       </select>
@@ -109,7 +127,12 @@ export function Source({ y }: { y: number }) {
         F1DB {s.tag}
       </a>{" "}
       · {s.published.slice(0, 10)} 发布 ·{" "}
-      {y === latest ? "预发布赛历，不是成绩" : "历史快照"} ·{" "}
+      {s.tag.includes("-beta")
+        ? "预发布赛历，不是成绩"
+        : y > lastHistoricalSeason
+          ? "新赛季已发布资料，尚无正式正赛"
+          : "历史快照"}{" "}
+      · {activeRefreshDigest() ? "自动更新快照 · " : "内置已核快照 · "}
       <Link to={"/data-sources?season=" + y}>署名、时间与覆盖说明</Link>
     </footer>
   ) : null;
@@ -212,6 +235,11 @@ export function Frame({ children }: { children: React.ReactNode }) {
           </Link>
         ))}
       </nav>
+      {refreshNotice() && (
+        <p role="status" id="sport-refresh-client-warning">
+          {refreshNotice()}
+        </p>
+      )}
       {children}
     </main>
   );

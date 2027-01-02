@@ -26,6 +26,11 @@ import {
   hasHistoricalReplay,
   raceSession as isRaceSession,
 } from "./sessionFacts";
+import {
+  RaceSpecifications,
+  AdditionalClassification,
+  DriverOfDay,
+} from "./ExpandedFacts";
 import { displayStartPosition } from "./gridFinish";
 import { ModelledWeather } from "./ModelledWeather";
 import { CircuitSketch, NearbyWeather } from "./HistoricalEnvironment";
@@ -89,13 +94,19 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
   const upcoming = plannedNext(races, now);
   const next = upcoming?.race;
   const last = races.filter((r) => r.classified).at(-1);
+  const primaryNext = last ? undefined : next;
   const recentData = useFacts<Season>(
-    year === latest && !schedule ? lastHistoricalSeason + ".json" : null,
+    year > lastHistoricalSeason && !schedule
+      ? lastHistoricalSeason + ".json"
+      : null,
   );
   const futureData = useFacts<Season>(
     !schedule && year !== latest ? latest + ".json" : null,
   );
-  const futureNext = plannedNext(futureData.snap?.payload?.races || [], now);
+  const futureNext =
+    year === latest
+      ? upcoming
+      : plannedNext(futureData.snap?.payload?.races || [], now);
   const recent = recentData.snap?.payload?.races
     .filter((r) => r.classified)
     .at(-1);
@@ -195,18 +206,18 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
           {!schedule && (
             <section className="sp-feature">
               <div className="sp-kicker">
-                {next
+                {primaryNext
                   ? "NEXT / 下一站"
                   : last
                     ? "REVIEW / " + year + " 最近正式分类"
                     : "赛历 · 无确认结果"}
               </div>
-              {next || last ? (
+              {primaryNext || last ? (
                 <>
-                  <h2>{raceName((next || last)!)}</h2>
+                  <h2>{raceName((primaryNext || last)!)}</h2>
                   <p>
-                    {next
-                      ? bj(next.date, next.time) + " 正赛 · 预定"
+                    {primaryNext
+                      ? bj(primaryNext.date, primaryNext.time) + " 正赛 · 预定"
                       : winnerLabel(last!) +
                         (last?.winners.length === 1 ? " 获胜" : "")}
                   </p>
@@ -214,13 +225,13 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
                     className="sp-primary-link"
                     to={href(
                       year,
-                      (next || last)!.round,
-                      next ? "overview" : "recap",
+                      (primaryNext || last)!.round,
+                      primaryNext ? "overview" : "recap",
                     )}
                   >
-                    {next ? "查看比赛周末" : "进入赛后复盘"} →
+                    {primaryNext ? "查看比赛周末" : "进入赛后复盘"} →
                   </Link>
-                  {!next && last && resultBook.snap?.payload && (
+                  {!primaryNext && last && resultBook.snap?.payload && (
                     <RaceDigest
                       detail={
                         resultBook.snap.payload.detail[String(last.round)]
@@ -228,7 +239,7 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
                       session="RACE"
                     />
                   )}
-                  {!next &&
+                  {!primaryNext &&
                     last &&
                     (!resultBook.snap?.payload ||
                       resultBook.snap.quality === "stale") && (
@@ -265,7 +276,7 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
                 <small>当季正式积分榜，非本场领奖台。</small>
                 {state.snap?.quality === "stale" && <Load state={state} />}
               </div>
-              {upcoming && (
+              {upcoming && primaryNext && (
                 <p>
                   下一节：{sessionNames[upcoming.session[0]]} ·{" "}
                   {bj(upcoming.session[1], upcoming.session[2])}（北京时间）
@@ -304,7 +315,7 @@ export function Center({ schedule = false }: { schedule?: boolean }) {
               )}
             </section>
           )}
-          {!schedule && year !== latest && (
+          {!schedule && (year !== latest || (last && upcoming)) && (
             <section className="sp-next-card" aria-label="下一赛季赛历">
               <div className="sp-kicker">NEXT / {latest} 下一站 · 预定</div>
               {futureNext ? (
@@ -610,6 +621,7 @@ export function Weekend() {
                   查看这条赛道的分站历史 →
                 </Link>
               </section>
+              <RaceSpecifications race={r} session={session} />
               <section>
                 <h2>发车格 · {sessionNames[session]}</h2>
                 {!["RACE", "SPRINT"].includes(session) ? (
@@ -672,7 +684,12 @@ export function Weekend() {
                 </section>
               )}
               {d.snap?.quality === "stale" && <Load state={d} />}
-              <NearbyWeather y={y} race={r} session={session} />
+              <NearbyWeather
+                y={y}
+                race={r}
+                session={session}
+                published={!!details?.results[session]?.length}
+              />
               <ModelledWeather y={y} race={r} session={session} />
               <p className="sp-source-short">
                 以上为已公布的赛后事实，不是实时计时。
@@ -729,6 +746,11 @@ export function Weekend() {
                   />
                   {details && (
                     <>
+                      <AdditionalClassification
+                        detail={details}
+                        session={session}
+                      />
+                      <DriverOfDay detail={details} session={session} />
                       <RaceReviewTables
                         detail={details}
                         session={session}
@@ -782,7 +804,12 @@ export function Weekend() {
                   )}
                 </>
               )}
-              <NearbyWeather y={y} race={r} session={session} />
+              <NearbyWeather
+                y={y}
+                race={r}
+                session={session}
+                published={!!details?.results[session]?.length}
+              />
               <ModelledWeather y={y} race={r} session={session} />
               <p className="sp-source-short">
                 <Link to={"/data-sources?season=" + y}>
@@ -824,7 +851,7 @@ export function Weekend() {
             )}
           {phase === "technical" && (
             <>
-              <section>
+              <section id="season-technical">
                 <h2>赛季报名技术资料</h2>
                 {data.snap?.payload?.technical?.length ? (
                   <Table

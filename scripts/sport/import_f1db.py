@@ -7,16 +7,18 @@ from pathlib import Path
 from collections import defaultdict
 from datetime import date
 BASE=Path(__file__).resolve().parents[2]
+CHAMPION_EVIDENCE='f1db-season-championshipWon-v1'
 LOCK=[
  ("2026.23.0","7022e151425230121c92fcedf0f5705b9bd1cfe8b93b0fa2a855e47145bef665","v6.5.0","4f8f4ad5fe1a35295485ba50e293751a361b33d368747fc4231fe17add2460b8","2026-12-06T21:45:59Z"),
  ("2027.0.0-beta1","49cf46308c83199cc28551e36a2979456b9b4bc10dd7360a53ac4fc9e76b4324","v7.0.0","58e32459350c013af91f63c9577dd2a15ecf99a6daa0fe85a5c82d43c348864c","2026-12-28T11:45:10Z")]
 # Fields are deliberately allow-listed; no photos, media URLs, artwork or editorial text.
 FIELDS={
- 'sessions':'positionText driverId constructorId driverNumber time q1 q2 q3 laps gap points gridPositionText polePosition reasonRetired pitStops sharedCar engineManufacturerId interval timePenalty',
+ 'sessions':'positionText driverId constructorId driverNumber time q1 q2 q3 laps gap points gridPositionText polePosition reasonRetired pitStops sharedCar engineManufacturerId interval timePenalty tyreManufacturerId qualificationPositionText fastestLap driverOfTheDay grandSlam gapLaps timeMillis gapMillis intervalMillis timePenaltyMillis',
  'grid':'positionText driverId constructorId driverNumber',
- 'fast':'positionText driverId lap time constructorId driverNumber',
- 'pit':'driverId lap timeMillis stop constructorId driverNumber',
+ 'fast':'positionText driverId lap time constructorId driverNumber timeMillis gap interval',
+ 'pit':'driverId lap timeMillis stop constructorId driverNumber time',
  'lead':'driverId constructorId driverNumber fromLap toLap lapsLed',
+ 'dotd':'positionText driverId constructorId driverNumber percentage',
  'ds':'positionText driverId points',
  'ts':'positionText constructorId points engineManufacturerId',
 }
@@ -28,6 +30,12 @@ def compact(rows,kind):
         while a and a[-1] is None:a.pop()
         out.append(a)
     return out
+def confirmed_champion(standings,key):
+    """Official season classification, not a ranking/remaining-round heuristic.
+    Multiple contradictory winners or missing identities are not confirmed.
+    Require an actual JSON true rather than a truthy string or integer."""
+    won=[r.get(key) for r in standings or [] if r.get('championshipWon') is True]
+    return won[0] if len(won)==1 and isinstance(won[0],str) and won[0] else None
 def snap(z,lock):
     tag,digest,version,schema,_=lock
     if hashlib.sha256(Path(z).read_bytes()).hexdigest()!=digest:raise ValueError('Unexpected release archive '+tag)
@@ -85,13 +93,14 @@ def historical_extras(stable,beta):
             ):
                 result.setdefault(session,{})['fast']=compact(xs,'fast')
     return result
-def build(stable,beta,out):
+def build(stable,beta,out,lock=LOCK):
     years={}; history={}; observed={}; profiles={}; champs={}
-    snapshots=(snap(stable,LOCK[0]),snap(beta,LOCK[1]))
+    snapshots=(snap(stable,lock[0]),snap(beta,lock[1]))
+    base_year=int(lock[0][0][:4]); next_year=int(lock[1][0][:4]); assert next_year==base_year+1
     beta_races={(r['year'],r['round']):r for r in snapshots[1]['races']}
 
     for idx,z in enumerate((stable,beta)):
-        version=LOCK[idx][0]; data=snapshots[idx]
+        version=lock[idx][0]; data=snapshots[idx]
         if idx==0:
             for key in ('drivers','constructors','circuits'):
                 profiles[key]={r['id']:r['name'] for r in data[key]}
@@ -101,7 +110,7 @@ def build(stable,beta,out):
         circuitCoordinates={v['id']:(v.get('latitude'),v.get('longitude')) for v in data['circuits']}
         for s in data['seasons']:
             y=s['year']
-            if (idx==0 and y>2026) or (idx==1 and y!=2027):continue
+            if (idx==0 and y>base_year) or (idx==1 and y!=next_year):continue
             roster=[]; technical=[]
             for ent in s['entrants'] or []:
                 for c in ent['constructors'] or []:
@@ -126,8 +135,8 @@ def build(stable,beta,out):
                     sessions.append([kind,d,tm]); results[kind]=compact(rows,'sessions')
                 sessions.sort(key=lambda a: (a[1] or r['date'],a[2] or '24:00', list(PREFIXES).index(a[0])))
                 ds,ts=compact(r['driverStandings'],'ds'),compact(r['constructorStandings'],'ts')
-                race={k:r[k] for k in ('id','round','grandPrixId','circuitId','circuitLayoutId','date','time','courseLength','turns','laps')}
-                if idx==1:
+                race={k:r[k] for k in ('id','round','grandPrixId','circuitId','circuitLayoutId','date','time','courseLength','turns','laps','distance','scheduledLaps','scheduledDistance','sprintRaceLaps','sprintRaceDistance','sprintRaceScheduledLaps','sprintRaceScheduledDistance','circuitType','direction','qualifyingFormat','sprintQualifyingFormat','driversChampionshipDecider','constructorsChampionshipDecider')}
+                if r['circuitId'] in circuitCoordinates:
                     lat,lon=circuitCoordinates[r['circuitId']]
                     if isinstance(lat,(float,int)) and isinstance(lon,(float,int)) and -90<=lat<=90 and -180<=lon<=180:race['forecastCoordinate']=[lat,lon]
                 race.update({'sessions':sessions,'winners':list(dict.fromkeys(v['driverId'] for v in (r['raceResults'] or []) if v.get('positionNumber')==1)),'classified':bool(r.get('raceResults'))})
@@ -144,19 +153,19 @@ def build(stable,beta,out):
                             actual=observed.setdefault(identity+':'+id,[])
                             if y not in actual:actual.append(y)
                 seas['races'].append(race)
-                detail[n]={'results':results,'grid':compact(r.get('startingGridPositions'),'grid'),'sprintGrid':compact(r.get('sprintStartingGridPositions'),'grid'),'fast':compact(r.get('fastestLaps'),'fast'),'pit':compact(r.get('pitStops'),'pit'),'ds':ds,'ts':ts}
-                if idx==0:
-                    extra=historical_extras(r,beta_races.get((y,r['round'])))
-                    if extra:detail[n]['historicalExtras']=extra
+                detail[n]={'results':results,'grid':compact(r.get('startingGridPositions'),'grid'),'sprintGrid':compact(r.get('sprintStartingGridPositions'),'grid'),'fast':compact(r.get('fastestLaps'),'fast'),'pit':compact(r.get('pitStops'),'pit'),'dotd':compact(r.get('driverOfTheDayResults'),'dotd'),'ds':ds,'ts':ts}
+                extra=historical_extras(r,beta_races.get((y,r['round']))) if idx==0 else historical_extras(r,r)
+                if extra:detail[n]['historicalExtras']=extra
             for dr,team,rs,is_test,entrant,engine in roster:
                 for key,id in [('drivers',dr),('constructors',team)]:
                     if y not in history.setdefault(key+':'+id,[]):history[key+':'+id].append(y)
             for r in seas['races']:
                 h=history.setdefault('circuits:'+r['circuitId'],[])
                 if y not in h:h.append(y)
-            if idx==1 and (seas['ds'] or seas['ts'] or any(r['winners'] or r['classified'] for r in seas['races'])):raise ValueError('beta cannot publish standings/results')
-            champs[y]=[next((r[1] for r in seas['ds'] if r[0]=='1'),None),next((r[1] for r in seas['ts'] if r[0]=='1'),None)]
+            if idx==1 and '-beta' in version and (seas['ds'] or seas['ts'] or any(any(d['results'].values())for d in detail.values()) or any(r['winners'] or r['classified'] for r in seas['races'])):raise ValueError('beta cannot publish standings/results')
+            champs[y]=[confirmed_champion(s['driverStandings'],'driverId'),confirmed_champion(s['constructorStandings'],'constructorId')]
             emit(out/f'{y}.json',seas);emit(out/f'{y}-sessions.json',{'year':y,'release':version,'detail':detail})
-    emit(out/'archive.json',{'profiles':profiles,'seasons':history,'observedSeasons':observed,'champions':champs})
-    emit(out/'manifest.json',{'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.glob('*.json')) if p.name!='manifest.json'},'seasons':years,'latest':max(years),'releases':[{ 'tag':'v'+r[0],'sha256':r[1],'schema':r[2],'schemaSha256':r[3],'published':r[4],'license':'CC-BY-4.0','url':'https://github.com/f1db/f1db/releases/tag/v'+r[0]} for r in LOCK],'columns':{k:v.split() for k,v in FIELDS.items()}})
+    emit(out/'archive.json',{'profiles':profiles,'seasons':history,'observedSeasons':observed,'champions':champs,'championEvidence':CHAMPION_EVIDENCE})
+    historical=max(y for y in years if any(r['classified'] for r in json.loads((out/f'{y}.json').read_text())['races']))
+    emit(out/'manifest.json',{'championEvidence':CHAMPION_EVIDENCE,'weatherCoverage':{p.name[:4]:json.loads(p.read_text())['coveredSessions'] for p in sorted(out.glob('*-weather.json'))},'lastHistoricalSeason':historical,'files':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.glob('*.json')) if p.name!='manifest.json'},'seasons':years,'latest':max(years),'releases':[{ 'tag':'v'+r[0],'sha256':r[1],'schema':r[2],'schemaSha256':r[3],'published':r[4],'license':'CC-BY-4.0','url':'https://github.com/f1db/f1db/releases/tag/v'+r[0]} for r in lock],'columns':{k:v.split() for k,v in FIELDS.items()}})
 if __name__=='__main__':build(sys.argv[1],sys.argv[2],Path(sys.argv[3]) if len(sys.argv)>3 else BASE/'public/sport/v1')

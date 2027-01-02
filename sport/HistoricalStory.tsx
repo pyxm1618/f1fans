@@ -1,6 +1,14 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { display, rows, sessionNames, type Detail, type Race } from "./data";
+import {
+  display,
+  rows,
+  sessionNames,
+  source,
+  latest,
+  type Detail,
+  type Race,
+} from "./data";
 import { Table, href } from "./view";
 import {
   sessionGridFinishRows,
@@ -130,13 +138,23 @@ export function FastestLaps({
     <section id="obs05">
       <h2>最快圈 · {sessionNames[session]}</h2>
       <Table
-        heads={["序", "车手", "圈号", "圈时", "估算圈均速度 km/h"]}
+        heads={[
+          "序",
+          "车手",
+          "圈号",
+          "圈时",
+          "距最快圈",
+          "距上一个最快圈",
+          "估算圈均速度 km/h",
+        ]}
         caption="正式最快圈；不是逐圈遥测"
         records={table.map((x) => [
           x.positionText,
           display(x.driverId),
           x.lap,
           x.time,
+          x.gap,
+          x.interval,
           averageLapSpeed(x.time, courseLength),
         ])}
       />
@@ -147,10 +165,8 @@ export function FastestLaps({
       {session === "SPRINT" && (
         <small>
           补充来源：
-          <a href="https://github.com/f1db/f1db/releases/tag/v2027.0.0-beta1">
-            F1DB v2027.0.0-beta1
-          </a>{" "}
-          · 已核同站冲刺身份 · CC BY 4.0
+          <a href={source(latest)?.url}>F1DB {source(latest)?.tag}</a> ·
+          已核同站冲刺身份 · CC BY 4.0
         </small>
       )}
     </section>
@@ -179,7 +195,7 @@ export function RaceReviewTables({
   const qualifying = qualifyingTiming.records;
   if (!grid.length && !qualifying.length) return null;
   return (
-    <section>
+    <section id="grid-finish-review">
       <h2>从排位到正式成绩</h2>
       {grid.length > 0 && (
         <Table
@@ -476,9 +492,7 @@ export function HistoricalReplay({
       </details>
       <small>
         领跑来源：
-        <a href="https://github.com/f1db/f1db/releases/tag/v2027.0.0-beta1">
-          F1DB v2027.0.0-beta1
-        </a>
+        <a href={source(latest)?.url}>F1DB {source(latest)?.tag}</a>
         （CC BY
         4.0），已核比赛、会话身份、圈段连续性及实际完成圈。进站采用稳定版正式车道记录；不含全车轨迹、逐圈全车间距、完整赛道净超车记录或实时计时。
       </small>

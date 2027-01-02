@@ -632,3 +632,24 @@ body {
   font-size: clamp(16px, 3vw, 26px);
   font-variant-numeric: tabular-nums;
 }
+
+.sp-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.sp-specs div {
+  padding: 10px;
+  background: #172838;
+  border-radius: 5px;
+  min-width: 0;
+}
+.sp-specs dt {
+  color: #b7c8d5;
+  font-size: 12px;
+}
+.sp-specs dd {
+  margin: 3px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}

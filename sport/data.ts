@@ -1,14 +1,20 @@
 import type { RaceClassification } from "./analysis";
-import manifest from "../public/sport/v1/manifest.json";
-export const seasons = Object.keys(manifest.seasons)
+import bundledManifest from "../public/sport/v1/manifest.json";
+let manifest = bundledManifest;
+let assetBase = "/sport/v1/";
+let activeDigest: string | null = null;
+let generation = 0;
+let retainedNotice = "";
+export const refreshNotice = () => retainedNotice;
+export let seasons = Object.keys(manifest.seasons)
   .map(Number)
   .sort((a, b) => b - a);
-export const latest = manifest.latest,
-  releases = manifest.releases,
-  columns = manifest.columns;
-export const lastHistoricalSeason = Math.max(
-  ...seasons.filter((y) => !String(tag(y)).includes("beta")),
-);
+export let latest = manifest.latest,
+  releases = manifest.releases;
+export const columns = bundledManifest.columns;
+export let lastHistoricalSeason = manifest.lastHistoricalSeason;
+export const refreshGeneration = () => generation;
+export const activeRefreshDigest = () => activeDigest;
 export const grantedFile = (file: string) =>
   Object.hasOwn(manifest.files, file);
 export type Status =
@@ -38,6 +44,19 @@ export type Race = {
   courseLength: number | null;
   laps: number | null;
   turns: number | null;
+  distance?: number | null;
+  scheduledLaps?: number | null;
+  scheduledDistance?: number | null;
+  sprintRaceLaps?: number | null;
+  sprintRaceDistance?: number | null;
+  sprintRaceScheduledLaps?: number | null;
+  sprintRaceScheduledDistance?: number | null;
+  circuitType?: string | null;
+  direction?: string | null;
+  qualifyingFormat?: string | null;
+  sprintQualifyingFormat?: string | null;
+  driversChampionshipDecider?: boolean | null;
+  constructorsChampionshipDecider?: boolean | null;
   sessions: [string, string | null, string | null][];
   winners: string[];
   classified: boolean;
@@ -72,6 +91,7 @@ export type Detail = {
   sprintGrid: Row[];
   fast: Row[];
   pit: Row[];
+  dotd?: Row[];
   ds: Row[];
   ts: Row[];
   historicalExtras?: Record<
@@ -92,6 +112,7 @@ export type Profiles = {
   seasons: Record<string, number[]>;
   observedSeasons: Record<string, number[]>;
   champions: Record<string, (string | null)[]>;
+  championEvidence: string;
 };
 export const buildStamp = "2027-01-01T12:42:00Z";
 export function tag(year: number) {
@@ -132,7 +153,267 @@ export const unavailable = <T>(
   warning,
 });
 const cache = new Map<string, Snapshot<unknown>>();
+const requested = new Map<string, number>();
+/** Page demand is reference-counted so a failed request from an abandoned
+ * page does not permanently veto unrelated future data releases. */
+export function retainFactDemand(file: string) {
+  requested.set(file, (requested.get(file) || 0) + 1);
+  return () => {
+    const n = (requested.get(file) || 1) - 1;
+    if (n > 0) requested.set(file, n);
+    else requested.delete(file);
+  };
+}
+export const peekFacts = <T>(file: string) =>
+  cache.get(file) as Snapshot<T> | undefined;
 const throttled = new Map<string, Snapshot<unknown>>();
+const digestPattern = /^[a-f0-9]{64}$/;
+const releasePattern = /^20\d{2}\.\d+\.\d+(?:-(?:beta|rc)\d+)?$/;
+let checking: Promise<number> | null = null;
+let queuedCheck: Promise<number> | null = null;
+export function validRefreshManifest(raw: unknown, release: string) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const m = raw as typeof bundledManifest;
+  if (
+    m.championEvidence !== bundledManifest.championEvidence ||
+    !m.files ||
+    !m.seasons ||
+    !m.weatherCoverage ||
+    !Array.isArray(m.releases) ||
+    JSON.stringify(m.columns) !== JSON.stringify(columns) ||
+    !Number.isInteger(m.latest) ||
+    m.latest !== bundledManifest.latest ||
+    !Number.isInteger(m.lastHistoricalSeason) ||
+    m.lastHistoricalSeason < lastHistoricalSeason ||
+    m.lastHistoricalSeason > m.latest
+  )
+    return false;
+  const years = Object.keys(m.seasons),
+    expected = Object.keys(bundledManifest.seasons);
+  if (
+    years.length !== expected.length ||
+    expected.some((y) => !Object.hasOwn(m.seasons, y)) ||
+    m.seasons[String(m.latest) as keyof typeof m.seasons] !== release ||
+    !releasePattern.test(release)
+  )
+    return false;
+  for (const y of years) {
+    const v = m.seasons[y as keyof typeof m.seasons];
+    if (
+      !releasePattern.test(v) ||
+      (Number(y) !== m.latest &&
+        v !==
+          bundledManifest.seasons[y as keyof typeof bundledManifest.seasons])
+    )
+      return false;
+    if (
+      !Object.hasOwn(m.files, y + ".json") ||
+      !Object.hasOwn(m.files, y + "-sessions.json")
+    )
+      return false;
+  }
+  const accepted = new Set(Object.values(m.seasons));
+  if (
+    m.releases.length !== accepted.size ||
+    m.releases.some(
+      (r) =>
+        typeof r.tag !== "string" ||
+        !accepted.has(r.tag.slice(1) as any) ||
+        r.license !== "CC-BY-4.0" ||
+        r.url !== "https://github.com/f1db/f1db/releases/tag/" + r.tag ||
+        !digestPattern.test(r.sha256) ||
+        !digestPattern.test(r.schemaSha256) ||
+        !bundledManifest.releases.some(
+          (old) =>
+            old.schema === r.schema && old.schemaSha256 === r.schemaSha256,
+        ),
+    )
+  )
+    return false;
+  if (!Object.hasOwn(m.files, "archive.json")) return false;
+  const coverage = m.weatherCoverage as Record<string, number>;
+  // A stale same-origin cache may have been generated before newly reviewed
+  // full-year observations were included in this application build.
+  // Do not replace a more complete reviewed fixed-year data snapshot.
+  for (const [y, n] of Object.entries(bundledManifest.weatherCoverage)) {
+    if (!Number.isInteger(coverage[y]) || coverage[y] < n) return false;
+  }
+  for (const [y, n] of Object.entries(coverage)) {
+    if (
+      !years.includes(y) ||
+      !Number.isInteger(n) ||
+      n < 1 ||
+      !Object.hasOwn(m.files, y + "-weather.json")
+    )
+      return false;
+  }
+  const names = Object.keys(m.files);
+  return names.every(
+    (n) =>
+      (n === "archive.json" ||
+        ((/^20\d\d(?:-sessions|-weather)?\.json$/.test(n) ||
+          /^19\d\d(?:-sessions|-weather)?\.json$/.test(n)) &&
+          years.includes(n.slice(0, 4)))) &&
+      digestPattern.test(m.files[n as keyof typeof m.files]),
+  );
+}
+const maxResponse = async (r: Response, cap: number) => {
+  if (!r.ok) throw Error("cache unavailable");
+  const body = await r.arrayBuffer();
+  if (body.byteLength > cap) throw Error("cache response exceeds bound");
+  return body;
+};
+/** Same-origin atomically published version pointer. Missing, stale, corrupt or
+ * unknown-schema remote data cannot replace the already valid local snapshot.
+ * Called by the sport route only; no outbound third-party browser requests. */
+export function pollSportRefresh(
+  fetcher: typeof fetch = fetch,
+): Promise<number> {
+  if (checking) {
+    // A visibility/interval request arriving during an earlier attempt is
+    // not lost. Coalesce one follow-up check after the active attempt settles.
+    if (!queuedCheck)
+      queuedCheck = checking.then(() => {
+        queuedCheck = null;
+        return pollSportRefresh(fetcher);
+      });
+    return queuedCheck;
+  }
+  checking = (async () => {
+    const opts = {
+      cache: "no-store" as const,
+      credentials: "omit" as const,
+      signal: AbortSignal.timeout(5000),
+    };
+    let pendingRelease: string | null = null;
+    try {
+      const p = JSON.parse(
+        new TextDecoder().decode(
+          await maxResponse(
+            await fetcher("/sport/refresh/active.json", opts),
+            4096,
+          ),
+        ),
+      );
+      if (
+        p.version !== 1 ||
+        !digestPattern.test(p.manifestSHA256 ?? "") ||
+        !releasePattern.test(p.release ?? "") ||
+        p.source !==
+          "https://api.github.com/repos/f1db/f1db/releases?per_page=30" ||
+        !Number.isFinite(Date.parse(p.publishedUTC))
+      )
+        return generation;
+      if (p.manifestSHA256 === activeDigest) {
+        retainedNotice = "";
+        return generation;
+      }
+      pendingRelease = p.release;
+      const current = source(latest);
+      if (current && Date.parse(p.publishedUTC) < Date.parse(current.published))
+        return generation;
+      const path = "/sport/refresh/releases/" + p.manifestSHA256 + "/";
+      const raw = await maxResponse(
+        await fetcher(path + "manifest.json", opts),
+        128000,
+      );
+      const sha = Array.from(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", raw)),
+        (b) => b.toString(16).padStart(2, "0"),
+      ).join("");
+      if (sha !== p.manifestSHA256) throw Error("清单校验不符");
+      const m = JSON.parse(new TextDecoder().decode(raw));
+      if (!validRefreshManifest(m, p.release))
+        throw Error("清单身份或许可不符");
+      const newest = m.releases.find((x: any) => x.tag === "v" + p.release);
+      if (newest?.published !== p.publishedUTC) throw Error("发行时刻不符");
+      // A manifest is only a proposed version. Verify every changed or added
+      // slice, the current-season core, and the data already requested by this
+      // tab before exposing its metadata. Unchanged verified bytes are reusable
+      // by exact hash; never merge two versions' different data.
+      const staged = new Map<string, Snapshot<unknown>>();
+      const required = () =>
+        new Set(
+          [
+            "archive.json",
+            m.latest + ".json",
+            m.latest + "-sessions.json",
+            ...Object.keys(m.files).filter(
+              (f) => fileHash(manifest, f) !== fileHash(m, f),
+            ),
+            ...requested.keys(),
+          ].filter((f) => Object.hasOwn(m.files, f)),
+        );
+      for (;;) {
+        const pending = [...required()].filter((f) => !staged.has(f));
+        if (!pending.length) break;
+        // A page/route may change while the proposed version loads. Recompute
+        // demand after each bounded batch before committing the whole version.
+        for (let i = 0; i < pending.length; i += 4) {
+          const verified = await Promise.all(
+            pending.slice(i, i + 4).map(async (f) => {
+              const previous = cache.get(f);
+              if (
+                previous?.payload &&
+                previous.status === "available" &&
+                fileHash(manifest, f) === fileHash(m, f) &&
+                valid(f, previous.payload, m)
+              )
+                return [f, factsSnapshot(f, previous.payload, m)] as const;
+              const response = await fetcher(path + f, {
+                cache: "no-store",
+                credentials: "omit",
+                signal: AbortSignal.timeout(12000),
+              });
+              const value = await verifiedFacts(f, response, m);
+              return [f, factsSnapshot(f, value, m)] as const;
+            }),
+          );
+          for (const [file, value] of verified) staged.set(file, value);
+        }
+      }
+      // Preserve any verified unchanged bytes acquired just before commit.
+      for (const [f, previous] of cache)
+        if (
+          !staged.has(f) &&
+          previous.payload &&
+          previous.status === "available" &&
+          fileHash(manifest, f) === fileHash(m, f) &&
+          valid(f, previous.payload, m)
+        )
+          staged.set(f, factsSnapshot(f, previous.payload, m));
+
+      manifest = m;
+      assetBase = path;
+      activeDigest = sha;
+      generation++;
+      seasons = Object.keys(manifest.seasons)
+        .map(Number)
+        .sort((a, b) => b - a);
+      latest = manifest.latest;
+      releases = manifest.releases;
+      lastHistoricalSeason = manifest.lastHistoricalSeason;
+      cache.clear();
+      for (const [file, value] of staged) cache.set(file, value);
+      throttled.clear();
+      retainedNotice = "";
+      return generation;
+    } catch {
+      // Do not advance metadata or clear currently visible verified data.
+      // The pointer is not acknowledged, so the next poll retries it.
+      if (pendingRelease || activeDigest)
+        retainedNotice =
+          (pendingRelease
+            ? "新版本 v" + pendingRelease + " 尚未完整校验"
+            : "更新检查暂不可用") +
+          "；继续使用上一已核快照，来源版本保持不变。将在下次更新检查时重试。";
+      return generation;
+    }
+  })().finally(() => {
+    checking = null;
+  });
+  return checking;
+}
 export type LoadOptions = {
   signal?: AbortSignal;
   permitted?: (file: string) => boolean;
@@ -140,14 +421,30 @@ export type LoadOptions = {
   now?: () => number;
   force?: boolean;
 };
-function valid(file: string, value: any) {
+type Manifest = typeof bundledManifest;
+const fileHash = (m: Manifest, file: string) =>
+  m.files[file as keyof typeof m.files];
+function valid(file: string, value: any, m: Manifest = manifest) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   if (file === "archive.json")
-    return ["profiles", "seasons", "observedSeasons", "champions"].every(
-      (k) => value[k] && typeof value[k] === "object",
+    return (
+      value.championEvidence === bundledManifest.championEvidence &&
+      ["profiles", "seasons", "observedSeasons", "champions"].every(
+        (k) => value[k] && typeof value[k] === "object",
+      )
     );
   const y = Number(file.slice(0, 4));
-  if (value.year !== y || value.release !== tag(y)) return false;
+  if (
+    value.year !== y ||
+    value.release !== m.seasons[String(y) as keyof typeof m.seasons]
+  )
+    return false;
+  if (file.endsWith("-weather.json"))
+    return (
+      value.dataset === "global-historical-climatology-network-hourly" &&
+      value.races &&
+      typeof value.races === "object"
+    );
   return file.endsWith("-sessions.json")
     ? value.detail && typeof value.detail === "object"
     : Array.isArray(value.races) &&
@@ -155,12 +452,39 @@ function valid(file: string, value: any) {
         Array.isArray(value.ts) &&
         Array.isArray(value.roster);
 }
+async function verifiedFacts(file: string, response: Response, m: Manifest) {
+  if (!response.ok) throw Error(rejectReason(response.status));
+  const raw = await maxResponse(response, 8_000_000);
+  const digest = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", raw)),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
+  if (digest !== fileHash(m, file)) throw Error("切片校验不符");
+  const json = JSON.parse(new TextDecoder().decode(raw));
+  if (!valid(file, json, m)) throw Error("切片身份不符");
+  return json;
+}
+function factsSnapshot<T>(file: string, json: any, m: Manifest): Snapshot<T> {
+  return {
+    status: "available",
+    quality: json.year > m.lastHistoricalSeason ? "scheduled" : "confirmed",
+    source:
+      file === "archive.json" ? "F1DB · 双版索引" : "F1DB · v" + json.release,
+    payload: json,
+    warning: "",
+  };
+}
 export async function readFacts<T>(
   file: string,
   opts: LoadOptions = {},
 ): Promise<Snapshot<T>> {
+  const requestedGeneration = generation;
+  const requestedManifest = manifest,
+    requestedBase = assetBase;
   const allowed = () =>
-    grantedFile(file) && (!opts.permitted || opts.permitted(file));
+    requestedGeneration === generation &&
+    grantedFile(file) &&
+    (!opts.permitted || opts.permitted(file));
   if (!allowed()) {
     cache.delete(file);
     throttled.delete(file);
@@ -173,7 +497,7 @@ export async function readFacts<T>(
   if (blocked) throttled.delete(file);
   const prev = cache.get(file) as Snapshot<T> | undefined;
   let retryAt: number | undefined;
-  if (prev && !opts.force) return prev;
+  if (prev && prev.quality !== "stale" && !opts.force) return prev;
   const controller = new AbortController();
   let cancelled = false;
   const cancel = () => {
@@ -184,10 +508,12 @@ export async function readFacts<T>(
   opts.signal?.addEventListener("abort", cancel, { once: true });
   const t = setTimeout(() => controller.abort(), 12000);
   try {
-    const response = await (opts.fetcher || fetch)("/sport/v1/" + file, {
+    const response = await (opts.fetcher || fetch)(requestedBase + file, {
       signal: controller.signal,
       credentials: "omit",
     });
+    if (requestedGeneration !== generation)
+      return unavailable("temporary_error", "快照已切换，请重新读取");
     if (!response.ok) {
       if (cancelled) throw new DOMException("Cancelled", "AbortError");
       if (
@@ -199,7 +525,9 @@ export async function readFacts<T>(
         throttled.delete(file);
         return unavailable(
           response.status === 404 ? "not_covered" : "license_required",
-          rejectReason(response.status),
+          response.status === 404
+            ? "已登记资料暂不可取得；不代表正式数据尚未公布"
+            : rejectReason(response.status),
         );
       }
       if (response.status === 429) {
@@ -220,32 +548,21 @@ export async function readFacts<T>(
             : ""),
       );
     }
-    const data = await response.arrayBuffer();
-    const digest = Array.from(
-      new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
-      (b) => b.toString(16).padStart(2, "0"),
-    ).join("");
-    if (digest !== manifest.files[file as keyof typeof manifest.files])
-      throw new Error("切片校验不符");
-    const json = JSON.parse(new TextDecoder().decode(data));
-    if (!valid(file, json)) throw new Error("切片身份不符");
+    const json = await verifiedFacts(file, response, requestedManifest);
     if (cancelled) throw new DOMException("Cancelled", "AbortError");
+    if (requestedGeneration !== generation)
+      return unavailable("temporary_error", "快照已切换，请重新读取");
     if (!allowed()) {
       cache.delete(file);
       return unavailable("license_required", "来源授权已撤回");
     }
-    const result: Snapshot<T> = {
-      status: "available",
-      quality: json.year === latest ? "scheduled" : "confirmed",
-      source:
-        file === "archive.json" ? "F1DB · 双版索引" : "F1DB · v" + json.release,
-      payload: json,
-      warning: "",
-    };
+    const result = factsSnapshot<T>(file, json, requestedManifest);
     cache.set(file, result);
     throttled.delete(file);
     return result;
   } catch (e) {
+    if (requestedGeneration !== generation)
+      return unavailable("temporary_error", "快照已切换，请重新读取");
     if (cancelled) throw new DOMException("Cancelled", "AbortError");
     const msg =
       e instanceof TypeError
@@ -411,7 +728,8 @@ export function createSharedFacts(loader: typeof readFacts = readFacts) {
     file: string,
     opts: { signal?: AbortSignal; force?: boolean } = {},
   ): Promise<Snapshot<T>> {
-    const key = file + "|" + (opts.force ? "refresh" : "read");
+    const key =
+      generation + "|" + file + "|" + (opts.force ? "refresh" : "read");
     if (opts.signal?.aborted)
       return Promise.reject(new DOMException("Cancelled", "AbortError"));
     let job = running.get(key);
