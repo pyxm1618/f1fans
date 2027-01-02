@@ -1,0 +1,655 @@
+.site-dock,
+.site-dock *,
+.sport,
+.sport * {
+  box-sizing: border-box;
+}
+.site-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 55;
+  padding: 0 max(16px, calc((100% - 1120px) / 2));
+  height: 52px;
+  background: #101923;
+  color: #d5dee6;
+  border-bottom: 1px solid #334654;
+  font:
+    600 14px system-ui,
+    sans-serif;
+}
+.site-dock a {
+  text-decoration: none;
+  color: inherit;
+  white-space: nowrap;
+}
+.site-dock a[aria-current] {
+  color: #b8ef70;
+}
+.site-dock div {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+.site-dock .site-sign {
+  font: bold italic 23px system-ui;
+}
+.site-sign span {
+  color: #d4f566;
+}
+.sport {
+  max-width: 1120px;
+  margin: 0 auto;
+  min-height: 100vh;
+  padding: 20px clamp(14px, 3vw, 36px) 58px;
+  color: #e7eef4;
+  background: #101a25;
+  font:
+    16px/1.65 system-ui,
+    -apple-system,
+    "PingFang SC",
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.sport a {
+  color: #bef481;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sport button,
+.sport input,
+.sport select {
+  font: inherit;
+  border: 1px solid #536a7b;
+  background: #172838;
+  color: #edf4f7;
+  border-radius: 5px;
+  padding: 5px 9px;
+  max-width: 100%;
+}
+.sport button {
+  cursor: pointer;
+}
+.sport label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 8px 4px 0;
+  flex-wrap: wrap;
+}
+.sport button:focus-visible,
+.sport a:focus-visible,
+.sport input:focus-visible,
+.sport summary:focus-visible,
+.sport select:focus-visible {
+  outline: 3px solid #ffdf77;
+  outline-offset: 2px;
+}
+.sport nav {
+  display: flex;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+.sp-sub {
+  font-size: 14px;
+  padding-bottom: 13px;
+}
+.sp-sub a,
+.sp-tabs a {
+  text-decoration: none;
+}
+.sp-hero {
+  border-top: 3px solid #bcf37c;
+  padding: 22px 0 16px;
+  border-bottom: 1px solid #344853;
+  margin-bottom: 15px;
+}
+.sp-kicker,
+.sp-no {
+  color: #b9eb82;
+  letter-spacing: 0.13em;
+  font:
+    600 12px/1.4 ui-monospace,
+    monospace;
+}
+.sport h1 {
+  font-size: clamp(34px, 6.5vw, 66px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  margin: 10px 0 8px;
+}
+.sport h2 {
+  font-size: clamp(22px, 3.2vw, 31px);
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 12px 0;
+}
+.sport p {
+  margin: 10px 0;
+}
+.sport small,
+.sport footer,
+.sport caption,
+.sp-list small {
+  font-size: 13px;
+  color: #b7c8d5;
+}
+.sport section,
+.sp-note,
+.sport footer {
+  padding: 16px 0;
+  border-bottom: 1px solid #344853;
+}
+.sport footer {
+  border: none;
+  margin-top: 18px;
+}
+.sport .sp-feature {
+  padding: 20px;
+  background: #1e3340;
+  border-radius: 10px;
+  margin: 15px 0;
+}
+.sp-feature small,
+.sp-list small {
+  display: block;
+}
+.sp-tabs {
+  border-bottom: 1px solid #435a69;
+  padding: 8px 0;
+  margin-bottom: 12px;
+}
+.sp-tabs a,
+.sp-tabs button {
+  padding: 7px 14px;
+  border-radius: 5px;
+  color: #eaf3f6;
+}
+.sp-tabs .active {
+  background: #cced87;
+  color: #112019;
+}
+.sp-list article {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) minmax(0, 22%);
+  gap: 8px;
+  align-items: baseline;
+  border-bottom: 1px solid #344853;
+  padding: 11px 0;
+}
+.sp-list article > span:last-child {
+  color: #bed0d9;
+  font-size: 14px;
+}
+.sp-list details {
+  margin: 4px 0;
+}
+.sport summary {
+  cursor: pointer;
+}
+.sp-grid,
+.sp-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+  padding: 14px 0;
+}
+.sp-grid a {
+  background: #1b2b3a;
+  padding: 8px;
+}
+.sp-inputs label {
+  display: grid;
+}
+.sp-inputs input {
+  width: 100%;
+}
+.sp-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.sport table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.sport td,
+.sport th {
+  border-bottom: 1px solid #344853;
+  padding: 7px 9px;
+  white-space: nowrap;
+}
+.sport th {
+  color: #b9eb82;
+  font-size: 13px;
+}
+.sport caption {
+  text-align: left;
+  padding: 8px 0;
+}
+.sp-note summary {
+  font-weight: 650;
+}
+.sp-note small {
+  margin-left: 8px;
+}
+.sport main {
+  min-width: 0;
+}
+.sp-inputs label {
+  align-items: start;
+}
+.sport dt {
+  color: #d6f6ab;
+}
+.sp-sub,
+.sp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.sp-row {
+  gap: 6px;
+}
+.sport dd {
+  margin: 0 0 7px;
+}
+.sport svg {
+  max-width: 100%;
+  height: auto;
+}
+@media (max-width: 700px) {
+  .site-dock {
+    position: static;
+    height: auto;
+    padding: 9px 12px;
+    display: block;
+  }
+  .site-dock .site-sign {
+    display: none;
+  }
+  .site-dock div {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    text-align: center;
+  }
+  .site-dock a {
+    padding: 4px;
+  }
+  .sport {
+    padding-top: 12px;
+  }
+  .sport nav {
+    gap: 4px 10px;
+  }
+  .sp-tabs a,
+  .sp-tabs button {
+    padding: 5px 8px;
+  }
+  .sp-hero {
+    padding: 14px 0;
+  }
+  .sp-list article {
+    grid-template-columns: 34px minmax(0, 1fr) minmax(0, 21%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sport * {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.site-dock div a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.site-dock svg {
+  display: inline-block;
+}
+
+body {
+  margin: 0;
+  background: #101923;
+}
+.sport {
+  width: 100%;
+}
+
+/* Data-first race desk: responsive facts stay visible before permission notes. */
+.sport .sp-primary-link {
+  display: inline-block;
+  padding: 7px 13px;
+  background: #c8ee8c;
+  color: #112019;
+  text-decoration: none;
+  border-radius: 5px;
+  font-weight: 700;
+  margin: 4px 0;
+}
+.sport .sp-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  margin: 14px 0 4px;
+}
+.sp-podium-card {
+  border: 1px solid #455968;
+  border-radius: 7px;
+  background: #142532;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 13px;
+}
+.sp-podium-card.sp-position-1 {
+  border-top: 3px solid #d7e993;
+}
+.sp-podium-card strong {
+  font-size: clamp(16px, 2vw, 24px);
+  line-height: 1.3;
+}
+.sp-podium-card small {
+  font-size: 12px;
+}
+.sp-podium-card span {
+  font-variant-numeric: tabular-nums;
+}
+/* Separate the season standings from the last race's classification. */
+.sp-season-leaders {
+  margin-top: 17px;
+  padding-top: 10px;
+  border-top: 1px solid #536a7b;
+}
+.sp-season-leaders-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.sp-season-leaders-heading h3 {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.sp-season-leaders-heading a {
+  font-size: 13px;
+}
+.sp-season-leaders ul {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0;
+  margin: 7px 0;
+}
+.sp-season-leaders li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 6px;
+  padding: 6px 8px;
+  background: #142532;
+  border-radius: 5px;
+  min-width: 0;
+  font-size: 13px;
+}
+.sp-season-leaders li strong {
+  grid-column: 2;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.sport .sp-next-card {
+  border: 1px solid #3c5363;
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin: 12px 0 24px;
+  background: #142331;
+}
+.sp-next-card small {
+  display: block;
+  margin-top: 6px;
+}
+.sp-source-short {
+  border-top: 1px solid #344853;
+  padding-top: 10px;
+  font-size: 13px;
+}
+.sp-anchor-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+.sp-anchor-row a {
+  padding: 5px 10px;
+  background: #1c303f;
+  border-radius: 5px;
+  font-size: 13px;
+}
+.sp-replay-card {
+  border: 1px solid #425b6a;
+  background: #1b303f;
+  padding: 14px;
+  border-radius: 8px;
+}
+.sp-replay-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.sp-replay-head strong {
+  font-size: 20px;
+}
+.sp-lead-track {
+  display: flex;
+  gap: 2px;
+  height: 24px;
+  width: 100%;
+}
+.sport .sp-lead-track button {
+  border: 1px solid #101a25;
+  min-width: 3px;
+  padding: 0;
+  flex-basis: 0;
+  border-radius: 3px;
+}
+.sport .sp-lead-track button[aria-pressed="true"] {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+  z-index: 1;
+}
+.sp-replay-controls {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sp-replay-controls input {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  accent-color: #c8ee8c;
+}
+.sp-replay-controls button {
+  white-space: nowrap;
+  font-size: 13px;
+}
+.sp-events {
+  min-height: 45px;
+  font-size: 14px;
+}
+.sp-lead-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.sp-lead-totals > div {
+  display: grid;
+  grid-template-columns: 7px 1fr auto;
+  column-gap: 7px;
+  align-items: center;
+  padding: 7px;
+  border: 1px solid #344853;
+  border-radius: 5px;
+}
+.sp-lead-totals div > span {
+  grid-row: span 2;
+  width: 7px;
+  height: 100%;
+  min-height: 24px;
+  border-radius: 2px;
+}
+.sp-lead-totals div > small {
+  grid-column: 2;
+}
+.sp-lead-totals div > b {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+@media (max-width: 480px) {
+  .sport .sp-podium {
+    gap: 4px;
+  }
+  .sp-podium-card {
+    padding: 6px;
+  }
+  .sp-podium-card small {
+    font-size: 11px;
+  }
+  .sp-podium-card span {
+    font-size: 12px;
+  }
+  .sport .sp-feature {
+    padding: 12px;
+  }
+}
+.sp-circuit {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 10px 0;
+  padding: 14px;
+  background: #172b38;
+  border-radius: 8px;
+}
+.sp-circuit img {
+  width: min(42%, 230px);
+  height: auto;
+  filter: invert(1);
+  opacity: 0.9;
+}
+.sp-circuit figcaption {
+  min-width: 0;
+}
+.sp-weather-key {
+  padding: 14px;
+  border: 1px solid #45606c;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  background: #1a303f;
+}
+.sp-weather-key strong {
+  font-size: 32px;
+  line-height: 1.4;
+}
+
+.sp-event-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(285px, 100%), 1fr));
+  gap: 9px;
+  margin: 12px 0;
+}
+.sp-event-cards article {
+  background: #172b38;
+  border: 1px solid #405562;
+  border-radius: 8px;
+  padding: 12px;
+  min-width: 0;
+}
+.sp-event-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sp-event-heading strong {
+  color: #caef88;
+}
+.sp-event-heading span {
+  font-size: 12px;
+  color: #d6dfe7;
+}
+.sp-event-footer {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.sp-event-footer button {
+  font-size: 12px;
+}
+.sp-editorial-links {
+  font-size: 12px;
+}
+.sp-strategy-note {
+  font-size: 13px;
+  background: #172b38;
+  padding: 8px;
+  border-left: 2px solid #95b6ca;
+}
+.sp-weather-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+  gap: 7px;
+  margin: 10px 0;
+}
+.sp-weather-grid > div {
+  padding: 10px;
+  border: 1px solid #405562;
+  border-radius: 6px;
+  background: #172b38;
+  display: flex;
+  flex-direction: column;
+}
+.sp-weather-grid strong {
+  font-size: clamp(16px, 3vw, 26px);
+  font-variant-numeric: tabular-nums;
+}
+
+.sp-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.sp-specs div {
+  padding: 10px;
+  background: #172838;
+  border-radius: 5px;
+  min-width: 0;
+}
+.sp-specs dt {
+  color: #b7c8d5;
+  font-size: 12px;
+}
+.sp-specs dd {
+  margin: 3px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}

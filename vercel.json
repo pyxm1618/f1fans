@@ -5,6 +5,30 @@
   "framework": null,
   "rewrites": [
     {
+      "source": "/race-center",
+      "destination": "/race-center.html"
+    },
+    {
+      "source": "/archive",
+      "destination": "/archive.html"
+    },
+    {
+      "source": "/analysis",
+      "destination": "/analysis.html"
+    },
+    {
+      "source": "/data-sources",
+      "destination": "/data-sources.html"
+    },
+    {
+      "source": "/race-center/:season/:round",
+      "destination": "/race-center.html"
+    },
+    {
+      "source": "/archive/:group/:id",
+      "destination": "/archive.html"
+    },
+    {
       "source": "/standings",
       "destination": "/standings.html"
     },

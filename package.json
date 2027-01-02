@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build && npm run prerender && npm run verify:prerender",
-    "prerender": "tsx scripts/prerender.tsx",
-    "verify:prerender": "tsx scripts/verify-prerender.ts",
+    "prerender": "node --import tsx scripts/prerender.tsx",
+    "verify:prerender": "node --import tsx scripts/verify-prerender.ts",
     "preview": "vite preview",
-    "server": "node server/index.js"
+    "server": "node server/index.js",
+    "typecheck": "tsc -p tsconfig.web.json --noEmit",
+    "test:sport": "node --import tsx --test tests/sport/*.test.ts",
+    "test:sport:browser": "node tests/sport/browser.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.30.0",
@@ -27,7 +30,11 @@
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "playwright-core": "^1.55.0",
+    "prettier": "^3.6.2",
     "tsx": "^4.19.2",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"

@@ -1,0 +1,38 @@
+{
+  "host": "https://noaa-gfs-bdp-pds.s3.amazonaws.com",
+  "source": "https://registry.opendata.aws/noaa-gfs-bdp-pds/",
+  "grid": [1440, 721],
+  "geoTransform": [-180.125, 0.25, 0, 90.125, 0, -0.25],
+  "fields": {
+    "temperature": {
+      "variable": "TMP",
+      "level": "2 m above ground",
+      "unit": "[C]",
+      "gribLevel": "2-HTGL"
+    },
+    "humidity": {
+      "variable": "RH",
+      "level": "2 m above ground",
+      "unit": "[%]",
+      "gribLevel": "2-HTGL"
+    },
+    "windU": {
+      "variable": "UGRD",
+      "level": "10 m above ground",
+      "unit": "[m/s]",
+      "gribLevel": "10-HTGL"
+    },
+    "windV": {
+      "variable": "VGRD",
+      "level": "10 m above ground",
+      "unit": "[m/s]",
+      "gribLevel": "10-HTGL"
+    },
+    "precipitation": {
+      "variable": "APCP",
+      "level": "surface",
+      "unit": "[kg/(m^2)]",
+      "gribLevel": "0-SFC"
+    }
+  }
+}

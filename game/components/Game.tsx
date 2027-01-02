@@ -82,11 +82,11 @@ export const Game: React.FC<GameProps> = ({ levelId, onLevelComplete, onGameOver
   const [entities, setEntities] = useState<Entity[]>([]);
   const [showDamage, setShowDamage] = useState(false);
   
-  const requestRef = useRef<number>();
+  const requestRef = useRef<number>(undefined);
   const frameCountRef = useRef(0);
   const lastCommentaryRef = useRef(0);
   const isInvincible = useRef(false);
-  const invincibleTimer = useRef<ReturnType<typeof setTimeout>>();
+  const invincibleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const playerXRef = useRef(50);
   const spawnedTrophiesRef = useRef(0);
   const trophiesRef = useRef(0);
